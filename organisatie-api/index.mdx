@@ -1,0 +1,53 @@
+---
+title: "Introductie"
+description: "De API voor organisaties die zelf met EPAdossier werken: je eigen systemen en tools in EPAdossier laten werken."
+---
+
+<Info>
+  **Dit is de API voor je eigen organisatie.** Je laat er je eigen systemen in EPAdossier werken: een formulier op je website, je CRM, een planningstool of een script van een adviseur.
+
+  Werk je voor een klant of samenwerkingspartner van een kantoor en wil je aanvragen insturen? Dan heb je de [Klant-API](/) nodig, niet deze.
+</Info>
+
+Met de Organisatie-API doe je via code wat je team in EPAdossier op het scherm doet:
+
+- **Relaties** zoeken, aanmaken en bijwerken.
+- **Projecten** aanmaken met adressen en producten, bijvoorbeeld vanuit een formulier op je website, en ze volgen.
+- **Dossiers** lezen, adviseurs en producten instellen, en een dossier afronden, heropenen of annuleren.
+- **Dossierbestanden** downloaden, los of als ZIP, en uploaden, ook grote bestanden.
+- **Bezoeken** plannen, verplaatsen en uit de planning halen, en vrije momenten opvragen.
+- **Webhooks**: je systeem hoort direct wanneer er iets gebeurt, zonder steeds te vragen.
+
+<CardGroup cols={2}>
+  <Card title="Sleutels en rechten" icon="key" href="/organisatie-api/sleutels">
+    Organisatiesleutels en persoonlijke sleutels, en wat ze mogen.
+  </Card>
+  <Card title="Een project aanmaken" icon="folder-plus" href="/organisatie-api/projecten-aanmaken">
+    Van een websiteformulier naar een project in EPAdossier.
+  </Card>
+  <Card title="Bestanden" icon="file-up" href="/organisatie-api/bestanden">
+    Downloaden en uploaden in twee stappen.
+  </Card>
+  <Card title="Webhooks" icon="webhook" href="/organisatie-api/webhooks">
+    Ondertekende berichten bij elke wijziging.
+  </Card>
+</CardGroup>
+
+## Hetzelfde als op het scherm
+
+Elke aanroep gaat door dezelfde code als de schermen van EPAdossier. Daardoor gelden dezelfde regels:
+
+- **Rechten:** een sleutel kan nooit meer dan de persoon die ervoor instaat. Een adviseur zonder "alles zien" ziet via zijn sleutel ook alleen zijn eigen werk.
+- **Afspraken:** prijzen, deadlines en wat er gepland wordt volgen de afspraken met de klant, net als in de app.
+- **Mails:** een bevestiging van een bezoek gaat op dezelfde manier naar de klant als vanuit de planning.
+- **Logboek:** elke wijziging staat in het logboek van je organisatie, met de naam van de sleutel.
+
+## Basis-URL
+
+```text
+https://epadossier.nl/api/org/v1
+```
+
+Voor proberen zonder je echte gegevens te raken is er de testomgeving: `https://test.epadossier.nl/api/org/v1`, met een sleutel die je daar maakt.
+
+Alle endpoints, met een knop om ze direct te proberen, staan onder **API-referentie** in dit tabblad.

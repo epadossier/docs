@@ -1,0 +1,99 @@
+---
+title: "Een project aanmaken"
+description: "Van een formulier op je website naar een project in EPAdossier, met de klant, de adressen en de producten."
+---
+
+Een formulier op je website, een CRM of een tool van een partner: met een organisatiesleutel met `relations:write` en `projects:write` maak je er een project van. Het project komt als **Nieuw** binnen, net als een aanvraag uit een ander kanaal.
+
+## 1. De klant
+
+Zoek eerst of de klant er al is, op e-mail of naam:
+
+```bash
+curl "https://epadossier.nl/api/org/v1/relations?search=jansen@voorbeeld.nl" \
+  -H "X-API-Key: epo_..."
+```
+
+Is hij er niet, maak hem dan aan:
+
+```bash
+curl -X POST https://epadossier.nl/api/org/v1/relations \
+  -H "X-API-Key: epo_..." \
+  -H "Idempotency-Key: form-8231-relation" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "person",
+    "firstName": "Pieter",
+    "lastName": "Jansen",
+    "emails": ["jansen@voorbeeld.nl"],
+    "phones": ["+31612345678"],
+    "address": {
+      "street": "Damrak",
+      "houseNumber": "1",
+      "postalCode": "1012AB",
+      "city": "Amsterdam"
+    }
+  }'
+```
+
+Een bedrijf stuurt `"type": "company"` met `name`, en eventueel `kvkNumber`, `vatNumber` en `contactPerson`.
+
+## 2. De producten
+
+`GET /products` geeft de producten die je met deze klant kunt afspreken, met hun prijzen volgens de afspraken. Geef de klant mee met `customerId`, zodat je de juiste afspraken ziet:
+
+```bash
+curl "https://epadossier.nl/api/org/v1/products?customerId={relationId}" \
+  -H "X-API-Key: epo_..."
+```
+
+Bewaar de `id` van de producten die je formulier aanbiedt.
+
+## 3. Het project
+
+```bash
+curl -X POST https://epadossier.nl/api/org/v1/projects \
+  -H "X-API-Key: epo_..." \
+  -H "Idempotency-Key: form-8231-project" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "customerId": "{relationId}",
+    "remarks": "Via het formulier op de website",
+    "addresses": [
+      {
+        "postalCode": "1012AB",
+        "houseNumber": "1",
+        "productIds": ["{productId}"],
+        "contact": { "name": "Pieter Jansen", "phone": "+31612345678" }
+      }
+    ]
+  }'
+```
+
+Wat er gebeurt:
+
+- Het adres wordt opgezocht in de BAG. Kent de BAG het niet, geef dan ook `street` en `city` mee.
+- Elk product krijgt de prijs volgens de afspraken met de klant, zoals op het scherm. Laat je `productIds` weg, dan kiest EPAdossier zoals bij een nieuw project op het scherm, of zet het adres op "op aanvraag".
+- Ligt een adres buiten het werkgebied, dan komt de toeslag erbij volgens de afspraken.
+- Zonder `deadline` volgt de deadline uit de afspraken.
+
+Het antwoord is het project met zijn adressen. Bewaar `id`: daarmee volg je het project.
+
+<Tip>
+  Gebruik als `Idempotency-Key` iets uit je eigen formulier, zoals het nummer van de inzending. Klikt iemand twee keer op verzenden, of herhaalt je server het verzoek na een time-out, dan krijg je één project.
+</Tip>
+
+## Fouten die je kunt verwachten
+
+| Code | Betekenis |
+| --- | --- |
+| `CUSTOMER_NOT_FOUND` (404) | De klant bestaat niet in je organisatie |
+| `CUSTOMER_ARCHIVED` (422) | De klant is gearchiveerd |
+| `ADDRESS_NOT_FOUND` (422) | De BAG kent het adres niet en je gaf geen straat en plaats mee |
+| `PRODUCT_NOT_OFFERED` (422) | Het product hoort niet bij de afspraken met deze klant |
+| `ADVISOR_NOT_ALLOWED` (403) | Een adviseurssleutel kiest een andere adviseur |
+
+## Daarna
+
+- `GET /projects/{projectId}` geeft per adres de `dossierId` en de stand. Daarmee ga je verder naar [bestanden](/organisatie-api/bestanden) en [bezoeken](/organisatie-api/bezoeken).
+- Wil je horen wanneer er iets verandert, gebruik dan de [webhooks](/organisatie-api/webhooks) `project.updated` en `dossier.status_changed`.

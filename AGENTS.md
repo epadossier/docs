@@ -4,9 +4,12 @@ Regels voor iedereen die deze documentatie wijzigt, mensen en AI-agents.
 
 ## Wat dit is
 
-De Mintlify-site van de EPAdossier Klant-API (`/api/v1`), op https://epadossier.nl/docs. Dit is de API aan de kant van de klant: voor klanten en samenwerkingspartners van een kantoor, met een sleutel die het kantoor maakt. Het is geen API voor kantoren die EPAdossier gebruiken. Houd dat verschil in elke pagina duidelijk: schrijf voor de klant of partner, niet voor het kantoor. De code van de API staat in de repo `epadossier/epadossier`, onder `apps/web/src/app/api/v1` en `apps/web/src/server/partner-api`.
+De Mintlify-site met de twee API's van EPAdossier, op https://epadossier.nl/docs. Houd het verschil in elke pagina duidelijk:
 
-- Verandert een route, een veld of een foutcode in `/api/v1`, werk dan `openapi.yaml` en de handleiding hier in dezelfde week bij.
+- **Klant-API** (`/api/v1`, de pagina's in de hoofdmap en `openapi.yaml`): voor klanten en samenwerkingspartners van een kantoor, met een sleutel die het kantoor voor ze maakt. Schrijf voor de klant of partner, niet voor het kantoor. Code: `apps/web/src/app/api/v1` en `apps/web/src/server/partner-api` in `epadossier/epadossier`.
+- **Organisatie-API** (`/api/org/v1`, de map `organisatie-api/`): voor kantoren die zelf met EPAdossier werken, voor hun eigen systemen en tools. Een sleutel werkt als een teamlid (de houder), beperkt tot zijn rechten. Code: `apps/web/src/app/api/org/v1` en `apps/web/src/server/org-api`.
+
+- Verandert een route, een veld of een foutcode, werk dan de `openapi.yaml` van die API en de handleiding hier in dezelfde week bij.
 - Beschrijf alleen wat de code echt doet. Lees bij twijfel de route na in plaats van te gokken.
 - Draai `npx mint@latest validate` en `npx mint@latest broken-links` voor je pusht.
 
@@ -16,7 +19,7 @@ De Mintlify-site van de EPAdossier Klant-API (`/api/v1`), op https://epadossier.
 - Nooit een em dash (het lange streepje). Gebruik een dubbele punt, komma of een nieuwe zin.
 - Veldnamen, codes en paden in `code`. Knoppen en menu's in EPAdossier **vet**.
 - Voorbeelden gebruiken verzonnen maar realistische gegevens (Damrak 1, 1012AB), nooit echte klanten.
-- De basis-URL is voorlopig `https://test.epadossier.nl/api/v1`. Komt live erbij, voeg die dan toe aan `servers` in `openapi.yaml` en aan `omgevingen.mdx`.
+- De Klant-API staat voorlopig op `https://test.epadossier.nl/api/v1`. Komt live erbij, voeg die dan toe aan `servers` in `openapi.yaml` en aan `omgevingen.mdx`. De Organisatie-API noemt live en test.
 
 ## Uiterlijk
 

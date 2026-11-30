@@ -1,0 +1,5477 @@
+openapi: 3.1.0
+info:
+  title: EPAdossier Organisatie-API
+  version: "1.0"
+  description: |
+    De API voor organisaties die zelf met EPAdossier werken, voor hun eigen
+    systemen en tools: relaties, projecten, dossiers, bestanden en bezoeken
+    lezen en wijzigen zoals de schermen van EPAdossier dat doen.
+
+    Dit is niet de Klant-API. De Klant-API (`/api/v1`, sleutels die beginnen
+    met `epa_`) is voor de klanten en samenwerkingspartners van een
+    organisatie. Sleutels van de Organisatie-API beginnen met `epo_`.
+
+    **Een sleutel handelt als zijn houder.** Elke aanroep loopt als de
+    persoon die de sleutel houdt, met diens rechten, beperkt tot de rechten
+    (scopes) van de sleutel. Een recht geeft nooit meer dan de houder mag:
+    de persoonlijke sleutel van een adviseur met `projects:read` ziet alleen
+    de eigen projecten, een organisatiesleutel (gehouden door een eigenaar
+    of beheerder) ziet alles.
+
+    **Rechten.** Per onderdeel `read` of `write`; `write` omvat `read`:
+    `relations`, `projects`, `dossiers`, `files` en `visits`. Bij elke
+    endpoint staat welk recht nodig is. `GET /me` werkt met elke geldige
+    sleutel.
+
+    **Afspraken.** Veldnamen zijn Engels in camelCase. Een moment is ISO 8601
+    in UTC (`2026-11-30T09:15:00.000Z`). Een datum is `YYYY-MM-DD` en een
+    tijd `HH:mm`, allebei op de Nederlandse klok. Een lijst antwoordt
+    `{ data, pagination }` en neemt `page` (vanaf 1) en `limit` (standaard
+    25, hoogstens 100).
+
+    **Fouten.** Een fout antwoordt
+    `{ error: { code, message: { nl, en }, details?, requestId } }`. Reageer
+    in je eigen software op `code`. Naast de codes per endpoint kun je de
+    algemene codes krijgen: `NOT_FOUND` (404), `FORBIDDEN` (403),
+    `INVALID_INPUT` (400), `CONFLICT` (409), `BUSINESS_RULE` (422),
+    `RATE_LIMITED` (429), `EXTERNAL_SERVICE` (502), en `INTERNAL_ERROR`
+    (500) als er aan onze kant iets misgaat.
+
+    **Limiet.** 300 aanroepen per sleutel per minuut. Elk antwoord na de
+    sleutelcontrole draagt `X-RateLimit-Limit`, `X-RateLimit-Remaining` en
+    `X-RateLimit-Reset`; elk antwoord na de controle van het recht ook
+    `X-Request-Id`.
+
+    **Idempotency-Key.** Een POST met de header `Idempotency-Key` loopt één
+    keer. Stuur je hetzelfde verzoek met dezelfde sleutel nog eens (binnen 24
+    uur), dan krijg je het eerste antwoord terug met
+    `Idempotent-Replayed: true`. Een antwoord met een status van 500 of hoger
+    wordt niet bewaard, zodat een nieuwe poging opnieuw loopt.
+
+    **Webhooks.** Een eigenaar of beheerder koppelt in EPAdossier een
+    webhook aan een organisatiesleutel. EPAdossier stuurt dan bij een
+    gebeurtenis een POST met de gebeurtenis als JSON en de handtekening in
+    `X-EPAdossier-Signature`. Zie het onderdeel webhooks hieronder.
+servers:
+  - url: https://epadossier.nl/api/org/v1
+    description: Live
+  - url: https://test.epadossier.nl/api/org/v1
+    description: Testomgeving
+security:
+  - apiKey: []
+  - bearer: []
+tags:
+  - name: Sleutel
+    description: Welke sleutel je gebruikt, van wie en met welke rechten.
+  - name: Relaties
+    description: Klanten, bedrijven en samenwerkingspartners.
+  - name: Projecten
+    description: Projecten (opdrachten) met hun adressen en orderregels.
+  - name: Producten
+    description: De producten en tarieven die een project kan krijgen.
+  - name: Dossiers
+    description: Dossiers met hun adressen, adviseurs, producten en stand.
+  - name: Bestanden
+    description: De bestanden en mappen van een dossier, uploaden en downloaden.
+  - name: Bezoeken
+    description: Bezoeken op locatie plannen, verplaatsen en bijhouden.
+paths:
+  /me:
+    get:
+      tags: [Sleutel]
+      operationId: getMe
+      summary: Sleutel en houder opvragen
+      description: >
+        De sleutel waarmee je belt: zijn soort, rechten en houder, en de
+        organisatie. Werkt met elke geldige sleutel, zonder een bepaald recht.
+        In `key.scopes` staan de rechten uitgeschreven: bij een `write`-recht
+        staat het `read`-recht er ook.
+      responses:
+        "200":
+          description: De sleutel, de houder en de organisatie.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /relations:
+    get:
+      tags: [Relaties]
+      operationId: listRelations
+      summary: Relaties opvragen
+      description: >
+        De relaties van de organisatie, zoals de relatielijst ze toont.
+        Gearchiveerde relaties staan er alleen in met `archive=archived` of `archive=all`.
+
+
+        Recht: `relations:read`.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: search
+          in: query
+          required: false
+          description: Een deel van een naam, contactpersoon, e-mailadres, telefoonnummer, KvK- of btw-nummer.
+          schema:
+            type: string
+            maxLength: 200
+        - name: type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/RelationType"
+        - name: partnersOnly
+          in: query
+          required: false
+          description: Alleen samenwerkingspartners.
+          schema:
+            $ref: "#/components/schemas/QueryBoolean"
+        - name: archive
+          in: query
+          required: false
+          description: Actieve, gearchiveerde of alle relaties.
+          schema:
+            type: string
+            enum: [active, archived, all]
+            default: active
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [name, createdAt]
+            default: createdAt
+        - $ref: "#/components/parameters/Order"
+      responses:
+        "200":
+          description: Een pagina met relaties.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RelationList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      tags: [Relaties]
+      operationId: createRelation
+      summary: Relatie aanmaken
+      description: >
+        Een nieuwe relatie, zoals het relatieformulier die maakt: een persoon
+        (`type: person`) of een bedrijf (`type: company`). Via de API komt er
+        altijd een nieuwe relatie, ook als er al een is met hetzelfde
+        e-mailadres: de app toont dan bij allebei dat het e-mailadres gelijk
+        is.
+
+
+        Recht: `relations:write`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRelationRequest"
+            examples:
+              persoon:
+                summary: Een persoon
+                value:
+                  type: person
+                  firstName: Pieter
+                  lastName: Jansen
+                  emails: [pieter@voorbeeld.nl]
+                  phones: ["+31201234567"]
+                  address:
+                    street: Damrak
+                    houseNumber: "1"
+                    postalCode: 1012AB
+                    city: Amsterdam
+              bedrijf:
+                summary: Een bedrijf dat samenwerkingspartner is
+                value:
+                  type: company
+                  name: Voorbeeld Vastgoed B.V.
+                  contactPerson:
+                    firstName: Sanne
+                    lastName: de Vries
+                  emails: [info@voorbeeldvastgoed.nl]
+                  kvkNumber: "12345678"
+                  invoiceEmail: facturen@voorbeeldvastgoed.nl
+                  isPartner: true
+                  address:
+                    street: Damrak
+                    houseNumber: "1"
+                    addition: A
+                    postalCode: 1012 ab
+                    city: Amsterdam
+      responses:
+        "201":
+          description: De relatie is gemaakt.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Relation"
+              examples:
+                bedrijf:
+                  $ref: "#/components/examples/CompanyRelation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /relations/{relationId}:
+    get:
+      tags: [Relaties]
+      operationId: getRelation
+      summary: Een relatie opvragen
+      description: >
+        Eén relatie met haar contactgegevens en adressen.
+
+
+        Recht: `relations:read`.
+      parameters:
+        - $ref: "#/components/parameters/RelationId"
+      responses:
+        "200":
+          description: De relatie.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Relation"
+              examples:
+                bedrijf:
+                  $ref: "#/components/examples/CompanyRelation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      tags: [Relaties]
+      operationId: updateRelation
+      summary: Relatie wijzigen
+      description: >
+        Wijzigt de velden die je stuurt; de rest blijft zoals het is. Het type
+        van een relatie verandert niet via de API. Een veld dat niet bij het
+        type past (`name` of `kvkNumber` bij een persoon, `firstName` bij een
+        bedrijf) geeft `FIELD_NOT_FOR_TYPE`. Bij een persoon volgt `name` uit
+        de voor- en achternaam. `postalAddress: null` zet het aparte
+        postadres uit.
+
+
+        Recht: `relations:write`.
+      parameters:
+        - $ref: "#/components/parameters/RelationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRelationRequest"
+            examples:
+              telefoon:
+                summary: Ander telefoonnummer en taal
+                value:
+                  phones: ["+31209876543"]
+                  language: en
+      responses:
+        "200":
+          description: De relatie na de wijziging.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Relation"
+        "400":
+          description: >
+            Het verzoek klopt niet (`VALIDATION_ERROR`, `INVALID_JSON`), of een
+            veld past niet bij het type van de relatie (`FIELD_NOT_FOR_TYPE`,
+            met in `details` per veld `{ path }`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                verkeerdType:
+                  summary: Bedrijfsvelden bij een persoon
+                  value:
+                    error:
+                      code: FIELD_NOT_FOR_TYPE
+                      message:
+                        nl: "Deze velden horen niet bij een persoon: name, kvkNumber."
+                        en: "These fields are not for a person: name, kvkNumber."
+                      details:
+                        - path: name
+                        - path: kvkNumber
+                      requestId: req_7f3c2a9e1b
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /relations/{relationId}/archive:
+    post:
+      tags: [Relaties]
+      operationId: archiveRelation
+      summary: Relatie archiveren
+      description: >
+        De relatie verdwijnt uit de lijsten en keuzelijsten; haar geschiedenis
+        blijft. Een gearchiveerde relatie nog eens archiveren verandert niets.
+
+
+        Recht: `relations:write`.
+      parameters:
+        - $ref: "#/components/parameters/RelationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: De relatie, met `archived` true.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Relation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /relations/{relationId}/unarchive:
+    post:
+      tags: [Relaties]
+      operationId: unarchiveRelation
+      summary: Relatie uit het archief halen
+      description: >
+        Haalt een gearchiveerde relatie terug. Een relatie die niet
+        gearchiveerd is, blijft zoals ze is.
+
+
+        Recht: `relations:write`.
+      parameters:
+        - $ref: "#/components/parameters/RelationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: De relatie, met `archived` false.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Relation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /products:
+    get:
+      tags: [Producten]
+      operationId: listProducts
+      summary: Producten opvragen
+      description: >
+        De actieve producten die de adressen van een project kunnen krijgen,
+        met hun tarieven, zoals het scherm voor een nieuw project ze aanbiedt.
+        Zonder `customerId` krijg je de standaardafspraken en de
+        standaardprijslijst. Met `customerId` (en eventueel `partnerId`) de
+        producten en prijzen uit de afspraken van die klant. Stuur deze `id`'s
+        als `productIds` bij een nieuw project.
+
+
+        Recht: `projects:read`. Er is geen apart recht voor producten.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: customerId
+          in: query
+          required: false
+          description: De relatie wiens afspraken gelden.
+          schema:
+            type: string
+            minLength: 1
+        - name: partnerId
+          in: query
+          required: false
+          description: De samenwerkingspartner waarlangs de aanvraag binnenkomt.
+          schema:
+            type: string
+            minLength: 1
+        - name: kind
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ProductKind"
+      responses:
+        "200":
+          description: Een pagina met producten.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: >
+            De klant (`CUSTOMER_NOT_FOUND`) of de samenwerkingspartner
+            (`PARTNER_NOT_FOUND`) bestaat niet in je organisatie.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >
+            De samenwerkingspartner is gearchiveerd (`PARTNER_ARCHIVED`) of is
+            geen samenwerkingspartner (`NOT_A_PARTNER`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /projects:
+    get:
+      tags: [Projecten]
+      operationId: listProjects
+      summary: Projecten opvragen
+      description: >
+        De projecten die de houder van de sleutel mag zien, zoals de
+        projectenlijst ze toont: een adviseur zonder het recht om alle
+        projecten te zien, krijgt zijn eigen projecten. De adressen staan
+        erbij, zonder orderregels.
+
+
+        Recht: `projects:read`.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: search
+          in: query
+          required: false
+          description: Een deel van het projectnummer of de naam van de klant.
+          schema:
+            type: string
+            maxLength: 200
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ProjectStatus"
+        - name: type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ProjectType"
+        - name: customerId
+          in: query
+          required: false
+          description: De projecten van één relatie, als klant of als samenwerkingspartner.
+          schema:
+            type: string
+            minLength: 1
+        - name: archive
+          in: query
+          required: false
+          description: Actieve, gearchiveerde of alle projecten.
+          schema:
+            type: string
+            enum: [active, archived, all]
+            default: active
+        - name: updatedSince
+          in: query
+          required: false
+          description: Alleen projecten die op of na dit moment zijn gewijzigd (ISO 8601 met tijdzone).
+          schema:
+            type: string
+            format: date-time
+          example: "2026-11-01T00:00:00Z"
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [number, customer, status, createdAt, updatedAt]
+            default: createdAt
+        - $ref: "#/components/parameters/Order"
+      responses:
+        "200":
+          description: Een pagina met projecten.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      tags: [Projecten]
+      operationId: createProject
+      summary: Project aanmaken
+      description: >
+        Een nieuw project voor een bestaande klant, met zijn adressen en hun
+        orderregels: wat het scherm voor een nieuw project opslaat. Het
+        project komt binnen als aanvraag (`status: request`, bron `api`).
+        Postcode en huisnummer zijn genoeg: de rest komt uit de BAG. Staat een
+        adres niet in de BAG, geef dan ook `street` en `city` mee. De
+        orderregels worden geprijsd met de prijslijst en afspraken van de
+        klant, zoals op het scherm. Zonder `productIds` kiest EPAdossier het
+        product dat bij het adres past, of zet het adres op aanvraag als er
+        geen past. Zonder `deadline` geldt de deadline uit de afspraken.
+
+
+        Alleen wie voor anderen plant (het recht om alle projecten te zien),
+        mag een andere `advisorId` kiezen dan de houder van de sleutel.
+
+
+        Recht: `projects:write`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProjectRequest"
+            examples:
+              eenAdres:
+                summary: Eén adres, product uit de afspraken
+                value:
+                  customerId: 3f2a6c1e-8b7d-4e21-9a55-0c1d2e3f4a5b
+                  addresses:
+                    - postalCode: 1012AB
+                      houseNumber: "1"
+              metProducten:
+                summary: Via een partner, met producten en een contactpersoon
+                value:
+                  customerId: 3f2a6c1e-8b7d-4e21-9a55-0c1d2e3f4a5b
+                  partnerId: 7c9e1d2a-4b3f-4a10-8e6d-5f4a3b2c1d0e
+                  number: Damrak verduurzaming
+                  remarks: Sleutel ligt bij de buren.
+                  deadline: "2026-12-18"
+                  addresses:
+                    - postalCode: 1012AB
+                      houseNumber: "1"
+                      addition: A
+                      productIds: [b1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f]
+                      contact:
+                        name: Pieter Jansen
+                        email: pieter@voorbeeld.nl
+                        phone: "+31612345678"
+      responses:
+        "201":
+          description: Het project is gemaakt. Je krijgt het hele project terug.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+              examples:
+                project:
+                  $ref: "#/components/examples/Project"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >
+            De sleutel mist het recht, of mag geen andere adviseur kiezen dan
+            zijn houder (`ADVISOR_NOT_ALLOWED`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >
+            De klant (`CUSTOMER_NOT_FOUND`) of de samenwerkingspartner
+            (`PARTNER_NOT_FOUND`) bestaat niet in je organisatie.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ProjectUnprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /projects/{projectId}:
+    get:
+      tags: [Projecten]
+      operationId: getProject
+      summary: Een project opvragen
+      description: >
+        Eén project met zijn klant, samenwerkingspartner en adressen, elk adres
+        met zijn dossier (als het er een heeft) en zijn orderregels.
+
+
+        Recht: `projects:read`.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Het project.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+              examples:
+                project:
+                  $ref: "#/components/examples/Project"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      tags: [Projecten]
+      operationId: updateProject
+      summary: Project wijzigen
+      description: >
+        Wijzigt de naam (`number`), opmerkingen, deadline, klant of
+        samenwerkingspartner. Wat je niet stuurt, blijft zoals het is. Een
+        andere klant trekt de open offertes van de oude klant in, zoals op de
+        projectpagina. `partnerId: null` haalt de samenwerkingspartner weg.
+        Een wissel van klant of partner komt op de tijdlijn van het project.
+
+
+        Recht: `projects:write`.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProjectRequest"
+            examples:
+              deadline:
+                summary: Andere deadline, partner eraf
+                value:
+                  deadline: "2026-12-23"
+                  partnerId: null
+      responses:
+        "200":
+          description: Het project na de wijziging.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: >
+            Het project is onbekend of buiten bereik (`NOT_FOUND`), of de klant
+            (`CUSTOMER_NOT_FOUND`) of samenwerkingspartner
+            (`PARTNER_NOT_FOUND`) bestaat niet in je organisatie.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          description: >
+            De klant is gearchiveerd (`CUSTOMER_ARCHIVED`), de partner is
+            gearchiveerd (`PARTNER_ARCHIVED`) of geen samenwerkingspartner
+            (`NOT_A_PARTNER`), of de wijziging kan niet in de huidige stand
+            (`BUSINESS_RULE`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /projects/{projectId}/addresses:
+    post:
+      tags: [Projecten]
+      operationId: addProjectAddresses
+      summary: Adressen aan een project toevoegen
+      description: >
+        Voegt adressen met hun orderregels toe aan een project: wat "Adressen
+        toevoegen" op de projectpagina opslaat. De regels worden geprijsd met
+        de afspraken van het project. Je krijgt het hele project terug.
+
+
+        Recht: `projects:write`.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddProjectAddressesRequest"
+            examples:
+              tweeAdressen:
+                summary: Twee adressen
+                value:
+                  addresses:
+                    - postalCode: 1012AB
+                      houseNumber: "1"
+                      addition: B
+                    - postalCode: 1012AB
+                      houseNumber: "3"
+      responses:
+        "201":
+          description: De adressen zijn toegevoegd. Je krijgt het hele project terug.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ProjectUnprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /projects/{projectId}/archive:
+    post:
+      tags: [Projecten]
+      operationId: archiveProject
+      summary: Project archiveren
+      description: >
+        Het project verdwijnt uit de lijsten en zijn open offertes worden
+        ingetrokken, zoals op de projectenpagina. Een gearchiveerd project nog
+        eens archiveren verandert niets.
+
+
+        Recht: `projects:write`.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Het project, met `archived` true.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /projects/{projectId}/cancel:
+    post:
+      tags: [Projecten]
+      operationId: cancelProject
+      summary: Project annuleren
+      description: >
+        Zet het project op geannuleerd (`cancelled`): de enige status die een
+        persoon met de hand zet. Een geannuleerd project nog eens annuleren
+        verandert niets.
+
+
+        Recht: `projects:write`.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Het project, met `status` `cancelled`.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /dossiers:
+    get:
+      tags: [Dossiers]
+      operationId: listDossiers
+      summary: Dossiers opvragen
+      description: >
+        De dossiers die de sleutel mag zien, standaard nieuwste eerst. De
+        persoonlijke sleutel van een adviseur ziet alleen de dossiers waaraan
+        de adviseur werkt, zoals in de app.
+
+
+        Recht: `dossiers:read`.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: search
+          in: query
+          required: false
+          description: Zoektekst. Laat de parameter weg in plaats van hem leeg te sturen.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: status
+          in: query
+          required: false
+          description: >
+            Een status, `open` voor elk dossier waaraan nog gewerkt wordt (het
+            "Lopend" van de app), of `all`.
+          schema:
+            type: string
+            enum: [all, open, new, in_progress, dossier_complete, registered, delivered, auditing, cancelled]
+            default: all
+        - name: projectId
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+        - name: assignedToId
+          in: query
+          required: false
+          description: De behandelaar van het dossier (`assignedTo.id`).
+          schema:
+            type: string
+            minLength: 1
+        - name: mine
+          in: query
+          required: false
+          description: Alleen dossiers waaraan de houder van de sleutel werkt.
+          schema:
+            $ref: "#/components/schemas/QueryBoolean"
+        - name: archive
+          in: query
+          required: false
+          description: Actieve, gearchiveerde of alle dossiers.
+          schema:
+            type: string
+            enum: [active, archived, all]
+            default: active
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [createdAt, name, status]
+            default: createdAt
+        - $ref: "#/components/parameters/Order"
+      responses:
+        "200":
+          description: Een pagina met dossiers.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DossierList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /dossiers/{dossierId}:
+    get:
+      tags: [Dossiers]
+      operationId: getDossier
+      summary: Een dossier opvragen
+      description: >
+        Eén dossier met zijn adressen: per adres de adviseurs, de producten,
+        de stand, het bezoek en het energielabel zodra het geregistreerd is.
+        Leest een certificaathouder het dossier van een aangesloten
+        organisatie, dan zijn `status` en `products` per adres leeg, zoals in
+        de app.
+
+
+        Recht: `dossiers:read`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+      responses:
+        "200":
+          description: Het dossier.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dossier"
+              examples:
+                dossier:
+                  $ref: "#/components/examples/Dossier"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      tags: [Dossiers]
+      operationId: updateDossier
+      summary: Dossier wijzigen
+      description: >
+        De velden die het dossierscherm wijzigt: naam, omschrijving, prioriteit
+        en deadline. Geef minstens één veld; een onbekend veld geeft
+        `VALIDATION_ERROR`. Statussen wijzigen via de actie-endpoints
+        (`complete`, `reopen`, `cancel`).
+
+
+        Recht: `dossiers:write`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDossierRequest"
+            examples:
+              spoed:
+                summary: Spoed met een deadline
+                value:
+                  priority: urgent
+                  dueDate: "2026-12-11"
+      responses:
+        "200":
+          description: Het dossier na de wijziging.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dossier"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /dossiers/{dossierId}/complete:
+    post:
+      tags: [Dossiers]
+      operationId: completeDossier
+      summary: Dossier afronden
+      description: >
+        "Dossier afronden": de statusmachine zet het dossier door als aan elke
+        kwaliteitscontrole is voldaan, zoals de knop op het dossierscherm. Staat
+        er nog een controle open, dan krijg je een 422 en verandert er niets.
+
+
+        Recht: `dossiers:write`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Het dossier na het afronden.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dossier"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /dossiers/{dossierId}/reopen:
+    post:
+      tags: [Dossiers]
+      operationId: reopenDossier
+      summary: Dossier heropenen
+      description: >
+        Opent een afgerond dossier (`dossier_complete`, `registered` of
+        `delivered`) weer voor werk, met de regels van het dossierscherm.
+
+
+        Recht: `dossiers:write`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Het dossier na het heropenen.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dossier"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /dossiers/{dossierId}/cancel:
+    post:
+      tags: [Dossiers]
+      operationId: cancelDossier
+      summary: Dossier intrekken
+      description: >
+        Trekt het dossier in ("Intrekken") via de statusmachine, zoals het
+        dossierscherm. Een dossier met een registratie kan niet worden
+        ingetrokken.
+
+
+        Recht: `dossiers:write`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Het dossier, met `status` `cancelled`.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dossier"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /dossiers/{dossierId}/advisors:
+    put:
+      tags: [Dossiers]
+      operationId: setDossierAdvisors
+      summary: Adviseurs van een dossier zetten
+      description: >
+        De opname-adviseur (`visitingAdvisorId`) en de registrerend adviseur
+        (`registrationAdvisorId`) van de adressen van het dossier: alle
+        adressen, of die in `addressIds`. Zoals de adviseurkeuze op het
+        dossierscherm: een adviseur moet een lid zijn dat het werk mag doen,
+        en een geregistreerd, opgeleverd of ingetrokken dossier houdt zijn
+        adviseurs. Een veld dat je weglaat, blijft zoals het is; `null` haalt
+        de adviseur weg. Geef minstens een van de twee.
+
+
+        Recht: `dossiers:write`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetAdvisorsRequest"
+            examples:
+              alleAdressen:
+                summary: Opname-adviseur voor alle adressen
+                value:
+                  visitingAdvisorId: u_5d8e2f1a9c
+              registrerendEraf:
+                summary: Registrerend adviseur weghalen bij één adres
+                value:
+                  addressIds: [da_1a2b3c4d5e]
+                  registrationAdvisorId: null
+      responses:
+        "200":
+          description: Het dossier na de wijziging.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dossier"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: >
+            Het dossier is onbekend of buiten bereik, of een adres in
+            `addressIds` hoort niet bij het dossier (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /dossiers/{dossierId}/addresses/{addressId}/products:
+    put:
+      tags: [Dossiers]
+      operationId: setDossierAddressProducts
+      summary: Producten van een adres zetten
+      description: >
+        De catalogusproducten van één adres van het dossier, als hele lijst.
+        Zoals in de app: een product dat niet meer in de lijst staat, verliest
+        zijn regel; een nieuw product krijgt een regel; de regels van
+        producten die blijven (en eigen regels) houden hun prijs en aantal.
+        Een geregistreerd, opgeleverd of ingetrokken dossier houdt zijn
+        producten.
+
+
+        Recht: `dossiers:write`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+        - $ref: "#/components/parameters/DossierAddressIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetProductsRequest"
+            examples:
+              label:
+                summary: Een energielabel met een eigen prijs
+                value:
+                  products:
+                    - productId: b1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f
+                      rateId: r_9a8b7c6d5e
+                      unitPrice: 245
+      responses:
+        "200":
+          description: Het dossier na de wijziging.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dossier"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: >
+            Het dossier is onbekend of buiten bereik, of het adres hoort niet
+            bij het dossier (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /file-types:
+    get:
+      tags: [Bestanden]
+      operationId: listFileTypes
+      summary: Bestandstypen opvragen
+      description: >
+        De bestandstypen waarmee je een dossierbestand kunt markeren (het veld
+        `fileType`), met hun naam in het Nederlands en Engels, in de volgorde
+        van het bestandstype-venster. Een energielabel is altijd een pdf en
+        vraagt het registratienummer en het adres waarvoor het is. Geen
+        paginering.
+
+
+        Recht: `files:read`.
+      responses:
+        "200":
+          description: De bestandstypen.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/FileType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /dossiers/{dossierId}/files:
+    get:
+      tags: [Bestanden]
+      operationId: listDossierFiles
+      summary: Bestanden van een dossier opvragen
+      description: >
+        De bestanden en mappen van het dossier als één platte lijst, op pad
+        gesorteerd, met wat het bestandsbeheer toont: gedeelde bestanden en de
+        eigen privébestanden van de houder van de sleutel.
+
+
+        Recht: `files:read`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: visibility
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/FileVisibility"
+        - name: folderId
+          in: query
+          required: false
+          description: Alleen wat in deze map staat, op elke diepte.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Een pagina met bestanden en mappen.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FileList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Het dossier of de map bestaat niet of is buiten bereik (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      tags: [Bestanden]
+      operationId: completeDossierUploads
+      summary: "Bestanden uploaden: stap 2"
+      description: >
+        Stap 2 van een upload: zet de bestanden die je naar hun uploadlink
+        stuurde (stap 1, `POST /dossiers/{dossierId}/uploads`) in het dossier,
+        zoals de uploadwachtrij van de app. Grootte en mediatype worden uit de
+        opslag gelezen, nooit uit het verzoek. Een sleutel (`key`) twee keer
+        toevoegen geeft hetzelfde bestand, dus opnieuw proberen is veilig.
+        Een map uit `folderPath` die nog niet bestaat, wordt gemaakt.
+        Zichtbaarheid en bestandstype worden direct na het toevoegen gezet.
+
+
+        Recht: `files:write`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteUploadsRequest"
+            examples:
+              opnameformulier:
+                summary: Een opnameformulier in een map
+                value:
+                  uploads:
+                    - key: dossiers/8d7c6b5a-4f3e-4d2c-9b1a-0f9e8d7c6b5a/9f1c2d3e-opnameformulier.pdf
+                      name: opnameformulier.pdf
+                      folderPath: Opname/Formulieren
+                      visibility: dossier
+                      fileType: recording-forms
+              energielabel:
+                summary: Een energielabel
+                value:
+                  uploads:
+                    - key: dossiers/8d7c6b5a-4f3e-4d2c-9b1a-0f9e8d7c6b5a/2a3b4c5d-label.pdf
+                      name: energielabel Damrak 1.pdf
+                      fileType: energy-label
+                      registrationNumber: "123456789"
+                      dossierAddressId: da_1a2b3c4d5e
+      responses:
+        "201":
+          description: De toegevoegde bestanden.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/File"
+        "400":
+          description: >
+            Het verzoek klopt niet (`VALIDATION_ERROR`, `INVALID_JSON`,
+            `INVALID_IDEMPOTENCY_KEY`), een `key` hoort niet bij dit dossier
+            (`INVALID_UPLOAD`), het bestand is nog niet naar de uploadlink
+            gestuurd (`UPLOAD_NOT_FOUND`), of bij een energielabel is het geen
+            pdf (`ENERGY_LABEL_PDF_ONLY`) of ontbreken registratienummer of
+            adres (`ENERGY_LABEL_DETAILS_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: >
+            Het dossier, de map uit `folderId` of het adres uit
+            `dossierAddressId` bestaat niet of is buiten bereik (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /dossiers/{dossierId}/uploads:
+    post:
+      tags: [Bestanden]
+      operationId: requestDossierUploads
+      summary: "Bestanden uploaden: stap 1"
+      description: >
+        Stap 1 van een upload: per bestand een link om het met een PUT direct
+        naar de opslag te sturen, zoals de uploadwachtrij van de app. Grote
+        bestanden gaan dus nooit door deze API. Stuur bij de PUT de headers uit
+        `headers` mee: de link is getekend voor dat `Content-Type`. Een link
+        werkt 15 minuten. Daarna zet je de bestanden met stap 2
+        (`POST /dossiers/{dossierId}/files`) in het dossier.
+
+
+        Recht: `files:write`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestUploadsRequest"
+            examples:
+              tweeBestanden:
+                summary: Een pdf en een foto
+                value:
+                  files:
+                    - name: opnameformulier.pdf
+                      size: 482113
+                      mimeType: application/pdf
+                      folderPath: Opname/Formulieren
+                    - name: voorgevel.jpg
+                      size: 2310044
+                      mimeType: image/jpeg
+      responses:
+        "201":
+          description: Een uploadlink per bestand, in de volgorde van het verzoek.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+            Cache-Control:
+              description: Altijd `no-store`.
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/UploadLink"
+              examples:
+                links:
+                  summary: Een uploadlink
+                  value:
+                    data:
+                      - key: dossiers/8d7c6b5a-4f3e-4d2c-9b1a-0f9e8d7c6b5a/9f1c2d3e-opnameformulier.pdf
+                        uploadUrl: https://opslag.voorbeeld.nl/dossiers/8d7c6b5a/9f1c2d3e-opnameformulier.pdf?X-Amz-Signature=abc123
+                        method: PUT
+                        headers:
+                          Content-Type: application/pdf
+                        expiresAt: "2026-11-30T09:30:00.000Z"
+                        name: opnameformulier.pdf
+                        folderPath: Opname/Formulieren
+        "400":
+          description: >
+            Het verzoek klopt niet (`VALIDATION_ERROR`, `INVALID_JSON`,
+            `INVALID_IDEMPOTENCY_KEY`), of de opslag weigert het type van een of
+            meer bestanden (`UPLOAD_TYPE_REFUSED`, met in `details` per bestand
+            `{ index, name, mimeType }`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Het dossier of de map uit `folderId` bestaat niet of is buiten bereik (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /dossiers/{dossierId}/folders:
+    post:
+      tags: [Bestanden]
+      operationId: createDossierFolder
+      summary: Map aanmaken
+      description: >
+        Een nieuwe map in het dossier, bovenaan of in `parentId`. Staat er op
+        die plek al een map met die naam (hoofdletters tellen niet), dan krijg
+        je een 409 `FOLDER_EXISTS` met de `id` van die map in `details`. Zo
+        maakt een script dat twee keer loopt geen twee mappen.
+
+
+        Recht: `files:write`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFolderRequest"
+            examples:
+              map:
+                summary: Een map bovenaan
+                value:
+                  name: Opname
+      responses:
+        "201":
+          description: De nieuwe map.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/File"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Het dossier of de map uit `parentId` bestaat niet of is buiten bereik (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >
+            Er staat hier al een map met deze naam (`FOLDER_EXISTS`, met
+            `details: { id }`), of een verzoek met deze `Idempotency-Key` loopt
+            nog (`IDEMPOTENCY_IN_PROGRESS`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                bestaat:
+                  summary: De map bestaat al
+                  value:
+                    error:
+                      code: FOLDER_EXISTS
+                      message:
+                        nl: Hier staat al een map met deze naam.
+                        en: A folder with this name is already here.
+                      details:
+                        id: f_3c4d5e6f7a
+                      requestId: req_7f3c2a9e1b
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /dossiers/{dossierId}/files/{fileId}:
+    patch:
+      tags: [Bestanden]
+      operationId: updateDossierFile
+      summary: Bestand of map wijzigen
+      description: >
+        Wat het bestandsbeheer aan een bestand of map wijzigt: de naam, de map
+        (`parentId`), de zichtbaarheid en (alleen bij bestanden) het
+        bestandstype. De wijzigingen lopen in die volgorde, elk met de regels
+        van het bestandsbeheer: een bestand dat bewijs is in een audit houdt
+        zijn naam, een vastgezet dossier houdt zijn bestanden. Geef minstens
+        een van `name`, `parentId`, `visibility` of `fileType`.
+        `registrationNumber` en `dossierAddressId` tellen alleen samen met
+        `fileType: energy-label`.
+
+
+        Recht: `files:write`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+        - $ref: "#/components/parameters/FileId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateFileRequest"
+            examples:
+              verplaatsen:
+                summary: Verplaatsen en voor de klant zichtbaar maken
+                value:
+                  parentId: f_3c4d5e6f7a
+                  visibility: public
+              typeEraf:
+                summary: Bestandstype weghalen
+                value:
+                  fileType: null
+      responses:
+        "200":
+          description: Het bestand of de map na de wijziging.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/File"
+        "400":
+          description: >
+            Het verzoek klopt niet (`VALIDATION_ERROR`, `INVALID_JSON`), een map
+            krijgt geen bestandstype (`FOLDER_HAS_NO_FILE_TYPE`), of bij een
+            energielabel is het geen pdf (`ENERGY_LABEL_PDF_ONLY`) of ontbreken
+            registratienummer of adres (`ENERGY_LABEL_DETAILS_REQUIRED`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: >
+            Het dossier, het bestand, de map uit `parentId` of het adres uit
+            `dossierAddressId` bestaat niet of is buiten bereik (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      tags: [Bestanden]
+      operationId: deleteDossierFile
+      summary: Bestand of map verwijderen
+      description: >
+        Verwijdert een bestand, of een map met wat erin staat, zoals het
+        bestandsbeheer: het gaat naar de prullenbak en de opslag wordt later
+        opgeruimd. Geweigerd voor een bestand dat bewijs is in een audit, in
+        een vastgezet dossier, voor de map met certificaten, en voor een
+        upload van de klant tenzij de klant vroeg om het te verwijderen.
+
+
+        Recht: `files:write`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+        - $ref: "#/components/parameters/FileId"
+      responses:
+        "204":
+          description: Verwijderd.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /dossiers/{dossierId}/files/{fileId}/download:
+    get:
+      tags: [Bestanden]
+      operationId: downloadDossierFile
+      summary: Bestand downloaden
+      description: >
+        Een doorverwijzing (302) naar een kortlevende link naar het bestand.
+        Met `?redirect=false` krijg je `{ url, name, expiresAt }` terug. De
+        link werkt 5 minuten en heeft geen API-sleutel nodig. Een map geeft
+        `NOT_FOUND`; gebruik daarvoor `GET /dossiers/{dossierId}/zip`.
+
+
+        Recht: `files:read`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+        - $ref: "#/components/parameters/FileId"
+        - name: redirect
+          in: query
+          required: false
+          description: "`false` geeft de link als JSON in plaats van een doorverwijzing."
+          schema:
+            $ref: "#/components/schemas/QueryBoolean"
+      responses:
+        "200":
+          description: De downloadlink (met `redirect=false`).
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadLink"
+        "302":
+          description: Doorverwijzing naar het bestand.
+          headers:
+            Location:
+              description: De kortlevende link naar het bestand.
+              schema:
+                type: string
+                format: uri
+            Cache-Control:
+              description: Altijd `no-store`.
+              schema:
+                type: string
+                enum: [no-store]
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Het dossier of het bestand bestaat niet, is buiten bereik, of is een map (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /dossiers/{dossierId}/zip:
+    get:
+      tags: [Bestanden]
+      operationId: downloadDossierZip
+      summary: Dossier als ZIP downloaden
+      description: >
+        De bestanden van het dossier (of met `folderId` van één map) als ZIP,
+        gestreamd, met de regels van de ZIP-download van de app: dezelfde
+        bestanden die het bestandsbeheer de houder van de sleutel toont. Een
+        bestand dat niet gelezen kan worden, staat genoemd in een notitie in
+        het archief.
+
+
+        Recht: `files:read`.
+      parameters:
+        - $ref: "#/components/parameters/DossierId"
+        - name: folderId
+          in: query
+          required: false
+          description: Alleen deze map van het dossier.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Het ZIP-bestand.
+          headers:
+            Content-Disposition:
+              description: '`attachment` met de naam van het dossier als bestandsnaam, bijvoorbeeld `attachment; filename="Damrak 1.zip"`.'
+              schema:
+                type: string
+            Cache-Control:
+              description: Altijd `no-store`.
+              schema:
+                type: string
+                enum: [no-store]
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: >
+            Het dossier of de map bestaat niet of is buiten bereik
+            (`NOT_FOUND`), of er zijn geen bestanden om te downloaden
+            (`NO_FILES`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /visits:
+    get:
+      tags: [Bezoeken]
+      operationId: listVisits
+      summary: Bezoeken opvragen
+      description: >
+        De geplande bezoeken in een periode (`from` tot en met `to`,
+        kalenderdagen op de Nederlandse klok), zoals de agenda ze de houder
+        van de sleutel toont: de persoonlijke sleutel van een adviseur ziet
+        alleen het eigen werk en de bezoeken waar de adviseur heen gaat of bij
+        is. Gesorteerd op datum en tijd. Een periode is hoogstens 366 dagen.
+        Bezoeken die nog gepland moeten worden, staan er niet in.
+
+
+        Recht: `visits:read`.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: from
+          in: query
+          required: false
+          description: De eerste dag, standaard vandaag.
+          schema:
+            type: string
+            format: date
+          example: "2026-12-01"
+        - name: to
+          in: query
+          required: false
+          description: De laatste dag (die telt mee), standaard 30 dagen na `from`.
+          schema:
+            type: string
+            format: date
+          example: "2026-12-31"
+        - name: advisorId
+          in: query
+          required: false
+          description: Wie er heen gaat of bij is.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: projectId
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      responses:
+        "200":
+          description: Een pagina met bezoeken.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisitList"
+        "400":
+          description: >
+            Het verzoek klopt niet (`VALIDATION_ERROR`), of de periode is
+            langer dan 366 dagen of `to` ligt voor `from` (`INVALID_RANGE`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      tags: [Bezoeken]
+      operationId: planVisit
+      summary: Bezoek plannen
+      description: >
+        Plant het bezoek van een adres van een project of dossier, zoals het
+        planvenster: via de planning voor een adres in een dossier, anders als
+        het bezoek van het project. Met `togetherWith` gaan meer adressen
+        zonder dossier van hetzelfde project mee in hetzelfde bezoek. Met
+        `notifyCustomer: true` krijgt de contactpersoon, of anders de klant,
+        de bevestigingsmail met een agenda-uitnodiging. Hoe dat ging, staat in
+        `customerNotification`; het bezoek staat hoe dan ook.
+
+
+        Recht: `visits:write`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlanVisitRequest"
+            examples:
+              plannen:
+                summary: Een bezoek met bevestiging aan de klant
+                value:
+                  dossierAddressId: da_1a2b3c4d5e
+                  date: "2026-12-03"
+                  time: "09:30"
+                  durationMinutes: 60
+                  advisorId: u_5d8e2f1a9c
+                  notifyCustomer: true
+      responses:
+        "201":
+          description: Het geplande bezoek.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisitWithNotification"
+              examples:
+                bezoek:
+                  $ref: "#/components/examples/PlannedVisit"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Het adres (`dossierAddressId`) bestaat niet in je organisatie of is buiten bereik (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /visits/slots:
+    get:
+      tags: [Bezoeken]
+      operationId: suggestVisitSlots
+      summary: Momenten voor een bezoek opvragen
+      description: >
+        De momenten die de planning voorstelt voor het bezoek van een adres:
+        bevoegde adviseurs met ruimte op die dag, beste eerst (het minste extra
+        rijden), tot de deadline van het adres. Dezelfde voorstellen als het
+        planvenster, niet elk vrij moment. Alleen voor wie voor de organisatie
+        plant: een sleutel van iemand zonder het recht om alle dossiers te
+        zien, krijgt een 403.
+
+
+        Recht: `visits:read`.
+      parameters:
+        - name: dossierAddressId
+          in: query
+          required: true
+          description: Het adres in een project of dossier (`addresses[].id`).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: advisorId
+          in: query
+          required: false
+          description: Alleen momenten van deze adviseur.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: durationMinutes
+          in: query
+          required: false
+          description: De duur van het bezoek. Standaard de duur van het adres of zijn producten.
+          schema:
+            type: integer
+            minimum: 15
+            maximum: 480
+      responses:
+        "200":
+          description: De voorgestelde momenten.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlotList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Het adres bestaat niet in je organisatie of is buiten bereik (`NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /visits/{visitId}:
+    get:
+      tags: [Bezoeken]
+      operationId: getVisit
+      summary: Een bezoek opvragen
+      description: >
+        Eén bezoek: wanneer (op de Nederlandse klok en in UTC), hoe lang, waar,
+        wie er heen gaat en wie er bij is, en hoe het ervoor staat. Een bezoek
+        dat niet meer het open bezoek van zijn adressen is (het is vervangen of
+        vervallen), wordt niet gevonden.
+
+
+        Recht: `visits:read`.
+      parameters:
+        - $ref: "#/components/parameters/VisitId"
+      responses:
+        "200":
+          description: Het bezoek.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Visit"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /visits/{visitId}/move:
+    post:
+      tags: [Bezoeken]
+      operationId: moveVisit
+      summary: Bezoek verplaatsen
+      description: >
+        Een andere dag (en eventueel tijd, duur of adviseur) voor een bezoek;
+        wat je niet stuurt, blijft. Een bezoek dat nog gepland moet worden,
+        krijgt zo zijn moment. Wie een bevestiging kreeg, krijgt van de app het
+        nieuwe moment, zoals bij verplaatsen op het planbord.
+
+
+        Het bezoek van adressen zonder dossier verplaatst als geheel. Adressen
+        in een dossier verplaatsen een voor een, zoals op het planbord: een
+        bezoek van meerdere van die adressen wordt dan een bezoek per adres, en
+        je krijgt het bezoek van het eerste adres terug (met een andere `id`
+        dan je stuurde als het bezoek zo is gesplitst).
+
+
+        Recht: `visits:write`.
+      parameters:
+        - $ref: "#/components/parameters/VisitId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoveVisitRequest"
+            examples:
+              verplaatsen:
+                summary: Naar een andere dag en tijd
+                value:
+                  date: "2026-12-04"
+                  time: "13:00"
+                  notifyCustomer: true
+      responses:
+        "200":
+          description: Het verplaatste bezoek.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisitWithNotification"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            Het bezoek is vervallen (`VISIT_CANCELLED`), het botst met de
+            huidige gegevens (`CONFLICT`), of een verzoek met deze
+            `Idempotency-Key` loopt nog (`IDEMPOTENCY_IN_PROGRESS`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /visits/{visitId}/cancel:
+    post:
+      tags: [Bezoeken]
+      operationId: cancelVisit
+      summary: Bezoek uit de planning halen
+      description: >
+        Haalt een gepland bezoek uit de planning: het gaat terug naar "nog te
+        plannen" (`status: to_plan`) en houdt zijn adviseur en duur voor het
+        volgende moment, zoals "Uit de planning halen". Wie een bevestiging
+        kreeg, krijgt een mail dat het niet doorgaat. Webhooks horen dit als
+        `visit.cancelled`.
+
+
+        Recht: `visits:write`.
+      parameters:
+        - $ref: "#/components/parameters/VisitId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Het bezoek, nu nog te plannen.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Visit"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            Het bezoek is niet gepland (`VISIT_NOT_PLANNED`) of vervallen
+            (`VISIT_CANCELLED`), of een verzoek met deze `Idempotency-Key`
+            loopt nog (`IDEMPOTENCY_IN_PROGRESS`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /visits/{visitId}/attendees:
+    put:
+      tags: [Bezoeken]
+      operationId: setVisitAttendees
+      summary: Wie er bij is zetten
+      description: >
+        Wie er mee gaat naar het bezoek; vervangt de hele lijst. Alleen actieve
+        leden tellen, en de adviseur die er heen gaat staat er nooit in. Nieuwe
+        leden in de lijst krijgen een melding.
+
+
+        Recht: `visits:write`.
+      parameters:
+        - $ref: "#/components/parameters/VisitId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VisitAttendeesRequest"
+            examples:
+              eenCollega:
+                summary: Eén collega gaat mee
+                value:
+                  attendeeIds: [u_8b9c0d1e2f]
+      responses:
+        "200":
+          description: Het bezoek na de wijziging.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Visit"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Het bezoek is vervallen (`VISIT_CANCELLED`), of het botst met de huidige gegevens (`CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /visits/{visitId}/progress:
+    post:
+      tags: [Bezoeken]
+      operationId: setVisitProgress
+      summary: Voortgang van een bezoek zetten
+      description: >
+        Wat er rond het geplande moment gebeurde: `confirmed`, `on_the_way`,
+        `busy`, `visited` of `not_home`; `null` haalt het weg. Wie er heen gaat
+        of bij is, zet het voor het eigen bezoek, een planner voor ieders
+        bezoek. `not_home` zet het bezoek terug op "nog te plannen". Is het
+        bezoek intussen verplaatst, dan krijg je een 409.
+
+
+        Recht: `visits:write`.
+      parameters:
+        - $ref: "#/components/parameters/VisitId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VisitProgressRequest"
+            examples:
+              onderweg:
+                summary: De adviseur is onderweg
+                value:
+                  progress: on_the_way
+      responses:
+        "200":
+          description: Het bezoek na de wijziging.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Visit"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            Het bezoek is niet gepland (`VISIT_NOT_PLANNED`), vervallen
+            (`VISIT_CANCELLED`) of intussen verplaatst (`CONFLICT`), of een
+            verzoek met deze `Idempotency-Key` loopt nog
+            (`IDEMPOTENCY_IN_PROGRESS`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+webhooks:
+  project.created:
+    post:
+      tags: [Projecten]
+      operationId: webhookProjectCreated
+      summary: Project aangemaakt
+      description: >
+        Er is een project gemaakt, op een scherm, via de API, in het portaal of
+        door een automatisering. Haal de details op met
+        `GET /projects/{projectId}`.
+
+
+        Recht van de sleutel van de webhook: `projects:read`.
+      parameters:
+        - $ref: "#/components/parameters/WebhookSignature"
+        - $ref: "#/components/parameters/WebhookEvent"
+        - $ref: "#/components/parameters/WebhookDelivery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectEvent"
+            example:
+              id: evt_5b1f0c2e-7a3d-4e9b-8c6f-1d2e3f4a5b6c
+              type: project.created
+              createdAt: "2026-11-30T09:15:00.000Z"
+              organizationId: org_2c3d4e5f6a
+              data:
+                projectId: 9e8d7c6b-5a4f-4e3d-2c1b-0a9f8e7d6c5b
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookReceived"
+  project.updated:
+    post:
+      tags: [Projecten]
+      operationId: webhookProjectUpdated
+      summary: Project gewijzigd
+      description: >
+        Een project is gewijzigd, of zijn status is opnieuw bepaald. Haal de
+        details op met `GET /projects/{projectId}`.
+
+
+        Recht van de sleutel van de webhook: `projects:read`.
+      parameters:
+        - $ref: "#/components/parameters/WebhookSignature"
+        - $ref: "#/components/parameters/WebhookEvent"
+        - $ref: "#/components/parameters/WebhookDelivery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectEvent"
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookReceived"
+  dossier.status_changed:
+    post:
+      tags: [Dossiers]
+      operationId: webhookDossierStatusChanged
+      summary: Status van een dossier gewijzigd
+      description: >
+        De status van een dossier is veranderd, met de nieuwe en de vorige
+        status.
+
+
+        Recht van de sleutel van de webhook: `dossiers:read`.
+      parameters:
+        - $ref: "#/components/parameters/WebhookSignature"
+        - $ref: "#/components/parameters/WebhookEvent"
+        - $ref: "#/components/parameters/WebhookDelivery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DossierStatusChangedEvent"
+            example:
+              id: evt_0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+              type: dossier.status_changed
+              createdAt: "2026-11-30T10:02:11.000Z"
+              organizationId: org_2c3d4e5f6a
+              data:
+                dossierId: 8d7c6b5a-4f3e-4d2c-9b1a-0f9e8d7c6b5a
+                projectId: 9e8d7c6b-5a4f-4e3d-2c1b-0a9f8e7d6c5b
+                status: registered
+                previousStatus: dossier_complete
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookReceived"
+  file.uploaded:
+    post:
+      tags: [Bestanden]
+      operationId: webhookFileUploaded
+      summary: Bestand geüpload
+      description: >
+        Er staat een nieuw bestand in een dossier, van de organisatie of van
+        de klant (`uploadedByCustomer`).
+
+
+        Recht van de sleutel van de webhook: `files:read`.
+      parameters:
+        - $ref: "#/components/parameters/WebhookSignature"
+        - $ref: "#/components/parameters/WebhookEvent"
+        - $ref: "#/components/parameters/WebhookDelivery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FileUploadedEvent"
+            example:
+              id: evt_6c7d8e9f-0a1b-4c2d-9e3f-4a5b6c7d8e9f
+              type: file.uploaded
+              createdAt: "2026-11-30T11:40:00.000Z"
+              organizationId: org_2c3d4e5f6a
+              data:
+                fileId: n_4d5e6f7a8b
+                dossierId: 8d7c6b5a-4f3e-4d2c-9b1a-0f9e8d7c6b5a
+                uploadedByCustomer: true
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookReceived"
+  visit.planned:
+    post:
+      tags: [Bezoeken]
+      operationId: webhookVisitPlanned
+      summary: Bezoek gepland
+      description: >
+        Een bezoek heeft een moment gekregen.
+
+
+        Recht van de sleutel van de webhook: `visits:read`.
+      parameters:
+        - $ref: "#/components/parameters/WebhookSignature"
+        - $ref: "#/components/parameters/WebhookEvent"
+        - $ref: "#/components/parameters/WebhookDelivery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VisitEvent"
+            example:
+              id: evt_1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b
+              type: visit.planned
+              createdAt: "2026-11-30T12:00:00.000Z"
+              organizationId: org_2c3d4e5f6a
+              data:
+                visitId: v_6e7f8a9b0c
+                projectId: 9e8d7c6b-5a4f-4e3d-2c1b-0a9f8e7d6c5b
+                dossierAddressIds: [da_1a2b3c4d5e]
+                dossierIds: [8d7c6b5a-4f3e-4d2c-9b1a-0f9e8d7c6b5a]
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookReceived"
+  visit.moved:
+    post:
+      tags: [Bezoeken]
+      operationId: webhookVisitMoved
+      summary: Bezoek verplaatst
+      description: >
+        Een gepland bezoek heeft een ander moment gekregen.
+
+
+        Recht van de sleutel van de webhook: `visits:read`.
+      parameters:
+        - $ref: "#/components/parameters/WebhookSignature"
+        - $ref: "#/components/parameters/WebhookEvent"
+        - $ref: "#/components/parameters/WebhookDelivery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VisitEvent"
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookReceived"
+  visit.cancelled:
+    post:
+      tags: [Bezoeken]
+      operationId: webhookVisitCancelled
+      summary: Bezoek uit de planning gehaald
+      description: >
+        Een bezoek is uit de planning gehaald en wacht op een nieuw moment.
+
+
+        Recht van de sleutel van de webhook: `visits:read`.
+      parameters:
+        - $ref: "#/components/parameters/WebhookSignature"
+        - $ref: "#/components/parameters/WebhookEvent"
+        - $ref: "#/components/parameters/WebhookDelivery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VisitEvent"
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookReceived"
+  webhook.test:
+    post:
+      tags: [Sleutel]
+      operationId: webhookTest
+      summary: Testgebeurtenis
+      description: >
+        Wat "Testgebeurtenis sturen" bij een webhook in EPAdossier stuurt. Dit
+        type kies je niet: het komt alleen als iemand op die knop drukt.
+      parameters:
+        - $ref: "#/components/parameters/WebhookSignature"
+        - $ref: "#/components/parameters/WebhookEvent"
+        - $ref: "#/components/parameters/WebhookDelivery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookTestEvent"
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookReceived"
+
+components:
+  securitySchemes:
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: >
+        Een sleutel van de Organisatie-API. Hij begint met `epo_`. Een sleutel
+        van de Klant-API (`epa_`) geeft `CUSTOMER_KEY`.
+    bearer:
+      type: http
+      scheme: bearer
+      description: >
+        Dezelfde sleutel in `Authorization: Bearer epo_...`. Stuur je ook
+        `X-API-Key`, dan telt die.
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Het paginanummer, vanaf 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Hoeveel per pagina, standaard 25 en hoogstens 100.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    Order:
+      name: order
+      in: query
+      required: false
+      description: Oplopend of aflopend.
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: desc
+    RelationId:
+      name: relationId
+      in: path
+      required: true
+      description: De `id` van de relatie.
+      schema:
+        type: string
+    ProjectId:
+      name: projectId
+      in: path
+      required: true
+      description: De `id` van het project.
+      schema:
+        type: string
+    DossierId:
+      name: dossierId
+      in: path
+      required: true
+      description: De `id` van het dossier.
+      schema:
+        type: string
+    DossierAddressIdPath:
+      name: addressId
+      in: path
+      required: true
+      description: Een adres van het dossier, met zijn `id` of zijn `addressId`.
+      schema:
+        type: string
+    FileId:
+      name: fileId
+      in: path
+      required: true
+      description: De `id` van het bestand of de map.
+      schema:
+        type: string
+    VisitId:
+      name: visitId
+      in: path
+      required: true
+      description: De `id` van het bezoek.
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: >
+        Een eigen sleutel voor dit verzoek: 8 tot 200 tekens, letters,
+        cijfers en `- _ : .`. Stuur je hetzelfde verzoek (zelfde pad en body)
+        met dezelfde sleutel nog eens binnen 24 uur, dan krijg je het eerste
+        antwoord terug met `Idempotent-Replayed: true`. Een ander verzoek met
+        een gebruikte sleutel geeft `IDEMPOTENCY_KEY_REUSED`; loopt het eerste
+        verzoek nog, dan krijg je `IDEMPOTENCY_IN_PROGRESS`.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 200
+        pattern: "^[A-Za-z0-9_\\-:.]{8,200}$"
+      example: aanvraag-2026-0042
+    WebhookSignature:
+      name: X-EPAdossier-Signature
+      in: header
+      required: true
+      description: >
+        `t=<unix-seconden>,v1=<hex HMAC-SHA256>`. De HMAC is over
+        `<t>.<ruwe body>` met het hele geheim van de webhook (`whsec_...`) als
+        sleutel. Weiger een aanroep ouder dan 5 minuten. Tijdens het wisselen
+        van een geheim kunnen er meer `v1=`-delen zijn: een klopt dan.
+      schema:
+        type: string
+      example: t=1764494100,v1=5d41402abc4b2a76b9719d911017c592a1b2c3d4e5f60718293a4b5c6d7e8f90
+    WebhookEvent:
+      name: X-EPAdossier-Event
+      in: header
+      required: true
+      description: Het type van de gebeurtenis, gelijk aan `type` in de body.
+      schema:
+        type: string
+      example: project.created
+    WebhookDelivery:
+      name: X-EPAdossier-Delivery
+      in: header
+      required: true
+      description: >
+        De `id` van deze verzending. Een nieuwe poging van dezelfde verzending
+        heeft dezelfde `id`; gebruik hem (of de `id` van de gebeurtenis) om
+        dubbele aanroepen over te slaan.
+      schema:
+        type: string
+      example: whd_3a4b5c6d-7e8f-4a9b-8c0d-1e2f3a4b5c6d
+
+  headers:
+    RequestId:
+      description: De `id` van dit verzoek. Noem hem als je ons een vraag stelt.
+      schema:
+        type: string
+    RateLimitLimit:
+      description: Hoeveel aanroepen per minuut deze sleutel mag (300).
+      schema:
+        type: integer
+    RateLimitRemaining:
+      description: Hoeveel aanroepen er deze minuut nog over zijn.
+      schema:
+        type: integer
+    RateLimitReset:
+      description: Wanneer de teller weer op nul gaat (ISO 8601).
+      schema:
+        type: string
+        format: date-time
+    IdempotentReplayed:
+      description: "`true` als dit het bewaarde antwoord is van een eerder verzoek met dezelfde `Idempotency-Key`."
+      schema:
+        type: string
+        enum: ["true"]
+
+  responses:
+    BadRequest:
+      description: >
+        Het verzoek klopt niet. `VALIDATION_ERROR` met in `details` per veld
+        `{ path, message }`, `INVALID_JSON` als de body geen geldige JSON is,
+        `INVALID_IDEMPOTENCY_KEY` bij een ongeldige `Idempotency-Key`, of
+        `INVALID_INPUT` als de app de invoer weigert.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            validatie:
+              summary: Een veld klopt niet
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message:
+                    nl: Het verzoek klopt niet.
+                    en: The request is not valid.
+                  details:
+                    - path: addresses.0.postalCode
+                      message: "A Dutch postal code: 1234AB"
+                  requestId: req_7f3c2a9e1b
+    Unauthorized:
+      description: >
+        Er is geen sleutel meegestuurd (`MISSING_API_KEY`), of de sleutel
+        bestaat niet of is ingetrokken (`INVALID_API_KEY`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            geenSleutel:
+              summary: Geen sleutel
+              value:
+                error:
+                  code: MISSING_API_KEY
+                  message:
+                    nl: Geef een API-sleutel mee in de header x-api-key.
+                    en: Send an API key in the x-api-key header.
+                  requestId: null
+    Forbidden:
+      description: >
+        Dit is een sleutel van de Klant-API (`CUSTOMER_KEY`), de houder is geen
+        lid meer of (bij een organisatiesleutel) geen eigenaar of beheerder
+        meer (`KEY_HOLDER_INACTIVE`), de sleutel mist het recht voor deze
+        endpoint (`MISSING_SCOPE`), of de houder mag dit niet in de app
+        (`FORBIDDEN`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            geenRecht:
+              summary: Recht ontbreekt
+              value:
+                error:
+                  code: MISSING_SCOPE
+                  message:
+                    nl: Deze sleutel mist het recht projects:write.
+                    en: This key lacks the scope projects:write.
+                  requestId: null
+    NotFound:
+      description: Onbekend, of buiten bereik van de houder van de sleutel (`NOT_FOUND`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: >
+        Het botst met de huidige gegevens (`CONFLICT`), of een verzoek met
+        deze `Idempotency-Key` loopt nog (`IDEMPOTENCY_IN_PROGRESS`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unprocessable:
+      description: >
+        Dit kan niet in de huidige stand (`BUSINESS_RULE`), of deze
+        `Idempotency-Key` is al gebruikt voor een ander verzoek
+        (`IDEMPOTENCY_KEY_REUSED`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ProjectUnprocessable:
+      description: >
+        De klant is gearchiveerd (`CUSTOMER_ARCHIVED`), de samenwerkingspartner
+        is gearchiveerd (`PARTNER_ARCHIVED`) of geen samenwerkingspartner
+        (`NOT_A_PARTNER`), een adres staat niet in de BAG en heeft geen straat
+        en plaats (`ADDRESS_NOT_FOUND`), een product wordt deze klant niet
+        aangeboden (`PRODUCT_NOT_OFFERED`), een adres krijgt alleen een
+        toeslag (`SURCHARGE_ONLY`), het kan niet in de huidige stand
+        (`BUSINESS_RULE`), of de `Idempotency-Key` is al gebruikt
+        (`IDEMPOTENCY_KEY_REUSED`). Bij de adres- en productfouten staat in
+        `details` welk adres of product het is.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            nietInBag:
+              summary: Adres niet gevonden
+              value:
+                error:
+                  code: ADDRESS_NOT_FOUND
+                  message:
+                    nl: Een adres staat niet in de BAG. Controleer postcode en huisnummer, of geef ook straat en plaats mee.
+                    en: An address is not in the BAG register. Check the postal code and house number, or send the street and city too.
+                  details:
+                    - path: addresses.0
+                      address: 1012AB 1
+                  requestId: req_7f3c2a9e1b
+            nietAangeboden:
+              summary: Product niet aangeboden
+              value:
+                error:
+                  code: PRODUCT_NOT_OFFERED
+                  message:
+                    nl: Een product staat niet in de catalogus of wordt deze klant niet aangeboden. Zie GET /products.
+                    en: A product is not in the catalog or not offered to this customer. See GET /products.
+                  details:
+                    - path: addresses.0.productIds
+                      productId: b1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f
+                  requestId: req_7f3c2a9e1b
+    TooManyRequests:
+      description: >
+        Te veel aanroepen met deze sleutel deze minuut
+        (`RATE_LIMIT_EXCEEDED`). Wacht `Retry-After` seconden. Een procedure
+        van de app kan ook zelf `RATE_LIMITED` geven.
+      headers:
+        Retry-After:
+          description: Seconden tot je weer mag.
+          schema:
+            type: integer
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/RateLimitLimit"
+        X-RateLimit-Remaining:
+          $ref: "#/components/headers/RateLimitRemaining"
+        X-RateLimit-Reset:
+          $ref: "#/components/headers/RateLimitReset"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    WebhookReceived:
+      description: >
+        Elk antwoord van 200 tot en met 299 telt als aangekomen; de body wordt
+        niet gelezen. Een ander antwoord, een doorverwijzing of geen antwoord
+        binnen 10 seconden telt als mislukt. EPAdossier probeert het dan
+        opnieuw na 1 minuut, 5 minuten, 30 minuten, 2 uur, 6 uur en 12 uur, en
+        daarna eens per dag tot drie dagen na de gebeurtenis.
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              description: De vaste code om in je eigen software op te reageren.
+              examples: [VALIDATION_ERROR]
+            message:
+              $ref: "#/components/schemas/LocalizedText"
+            details:
+              description: >
+                Meer over de fout, alleen bij sommige codes. Bij
+                `VALIDATION_ERROR` een lijst met `{ path, message }`, bij
+                adres- en productfouten een lijst met `{ path, ... }`, bij
+                `FOLDER_EXISTS` een object `{ id }`.
+              oneOf:
+                - type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+                - type: object
+                  additionalProperties: true
+            requestId:
+              type: [string, "null"]
+              description: >
+                De `id` van het verzoek. `null` bij fouten van voor de
+                sleutelcontrole (`MISSING_API_KEY`, `INVALID_API_KEY`,
+                `CUSTOMER_KEY`, `KEY_HOLDER_INACTIVE`, `RATE_LIMIT_EXCEEDED`,
+                `MISSING_SCOPE`).
+    LocalizedText:
+      type: object
+      description: Een tekst in het Nederlands en het Engels.
+      required: [nl, en]
+      properties:
+        nl:
+          type: string
+        en:
+          type: string
+    Pagination:
+      type: object
+      required: [page, limit, total, hasMore]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+          description: Hoeveel er in totaal zijn.
+        hasMore:
+          type: boolean
+          description: Of er na deze pagina nog meer zijn.
+    QueryBoolean:
+      type: string
+      enum: ["true", "false", "1", "0"]
+    PersonRef:
+      type: object
+      description: Een lid van de organisatie.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: [string, "null"]
+
+    Me:
+      type: object
+      required: [key, holder, organization]
+      properties:
+        key:
+          type: object
+          required: [id, kind, name, scopes]
+          properties:
+            id:
+              type: string
+              examples: [oak_0f1e2d3c-4b5a-4968-8776-655443322110]
+            kind:
+              type: string
+              enum: [organization, personal]
+              description: >
+                `organization`: een sleutel van de organisatie, gehouden door een
+                eigenaar of beheerder. `personal`: de eigen sleutel van een lid.
+            name:
+              type: string
+              examples: [Koppeling planning]
+            scopes:
+              type: array
+              description: De rechten, uitgeschreven (bij `write` staat `read` er ook).
+              items:
+                $ref: "#/components/schemas/Scope"
+        holder:
+          type: object
+          required: [id, name, email, roles]
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            email:
+              type: string
+              format: email
+            roles:
+              type: array
+              items:
+                type: string
+                enum: [owner, admin, advisor, accountant, planner, auditor, auditor_planner]
+        organization:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+      examples:
+        - key:
+            id: oak_0f1e2d3c-4b5a-4968-8776-655443322110
+            kind: organization
+            name: Koppeling planning
+            scopes: [projects:write, projects:read, visits:read]
+          holder:
+            id: u_5d8e2f1a9c
+            name: Sanne de Vries
+            email: sanne@voorbeeldadvies.nl
+            roles: [owner]
+          organization:
+            id: org_2c3d4e5f6a
+            name: Voorbeeld Advies
+    Scope:
+      type: string
+      enum:
+        - relations:read
+        - relations:write
+        - projects:read
+        - projects:write
+        - dossiers:read
+        - dossiers:write
+        - files:read
+        - files:write
+        - visits:read
+        - visits:write
+
+    RelationType:
+      type: string
+      enum: [person, company]
+      description: "`person` is een particulier, `company` een bedrijf."
+    PostalCodeInput:
+      type: string
+      description: >
+        Een Nederlandse postcode. Spaties en kleine letters mogen: `1012 ab`
+        wordt `1012AB`.
+      examples: [1012AB]
+    HouseNumberInput:
+      type: string
+      minLength: 1
+      maxLength: 20
+      pattern: "^[0-9a-zA-Z][0-9a-zA-Z\\-/ ]*$"
+      description: Het huisnummer, als tekst.
+      examples: ["1"]
+    RelationAddress:
+      type: object
+      required: [street, houseNumber, addition, postalCode, city]
+      properties:
+        street:
+          type: string
+        houseNumber:
+          type: string
+        addition:
+          type: [string, "null"]
+        postalCode:
+          type: string
+        city:
+          type: string
+    RelationAddressInput:
+      type: object
+      required: [street, houseNumber, postalCode, city]
+      properties:
+        street:
+          type: string
+          minLength: 1
+          maxLength: 100
+        houseNumber:
+          $ref: "#/components/schemas/HouseNumberInput"
+        addition:
+          type: string
+          maxLength: 20
+        postalCode:
+          $ref: "#/components/schemas/PostalCodeInput"
+        city:
+          type: string
+          minLength: 1
+          maxLength: 50
+    Relation:
+      type: object
+      required:
+        - id
+        - type
+        - name
+        - firstName
+        - lastName
+        - contactPerson
+        - emails
+        - phones
+        - mobilePhone
+        - invoiceEmail
+        - quotesEmail
+        - website
+        - kvkNumber
+        - kvkEstablishmentNumber
+        - vatNumber
+        - iban
+        - address
+        - postalAddress
+        - visitingAddress
+        - isPartner
+        - language
+        - notes
+        - groupId
+        - archived
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        type:
+          $ref: "#/components/schemas/RelationType"
+        name:
+          type: string
+          description: De naam. Bij een persoon de voor- en achternaam.
+        firstName:
+          type: [string, "null"]
+          description: Alleen bij een persoon.
+        lastName:
+          type: [string, "null"]
+          description: Alleen bij een persoon.
+        contactPerson:
+          description: Alleen bij een bedrijf, als er een contactpersoon is.
+          oneOf:
+            - type: object
+              required: [firstName, lastName]
+              properties:
+                firstName:
+                  type: [string, "null"]
+                lastName:
+                  type: [string, "null"]
+            - type: "null"
+        emails:
+          type: array
+          items:
+            type: string
+        phones:
+          type: array
+          items:
+            type: string
+        mobilePhone:
+          type: [string, "null"]
+        invoiceEmail:
+          type: [string, "null"]
+        quotesEmail:
+          type: [string, "null"]
+        website:
+          type: [string, "null"]
+        kvkNumber:
+          type: [string, "null"]
+        kvkEstablishmentNumber:
+          type: [string, "null"]
+        vatNumber:
+          type: [string, "null"]
+        iban:
+          type: [string, "null"]
+        address:
+          description: Het adres, of `null` zonder straat en postcode.
+          oneOf:
+            - $ref: "#/components/schemas/RelationAddress"
+            - type: "null"
+        postalAddress:
+          description: Het aparte postadres, alleen als het aan staat.
+          oneOf:
+            - $ref: "#/components/schemas/RelationAddress"
+            - type: "null"
+        visitingAddress:
+          description: Het aparte bezoekadres, alleen als het aan staat. Niet te zetten via de API.
+          oneOf:
+            - $ref: "#/components/schemas/RelationAddress"
+            - type: "null"
+        isPartner:
+          type: boolean
+          description: Of de relatie een samenwerkingspartner is.
+        language:
+          type: string
+          enum: [nl, en]
+          description: De taal waarin de relatie mail krijgt.
+        notes:
+          type: [string, "null"]
+        groupId:
+          type: [string, "null"]
+        archived:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RelationList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Relation"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    CreatePersonRelation:
+      type: object
+      title: Persoon
+      required: [type, firstName, lastName, emails, address]
+      properties:
+        type:
+          type: string
+          enum: [person]
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        emails:
+          type: array
+          description: Een persoon heeft minstens één e-mailadres.
+          minItems: 1
+          maxItems: 5
+          items:
+            type: string
+            format: email
+        phones:
+          $ref: "#/components/schemas/PhoneList"
+        mobilePhone:
+          type: string
+          maxLength: 50
+        address:
+          $ref: "#/components/schemas/RelationAddressInput"
+        postalAddress:
+          $ref: "#/components/schemas/RelationAddressInput"
+        language:
+          type: string
+          enum: [nl, en]
+          default: nl
+        notes:
+          type: string
+          maxLength: 1000
+    CreateCompanyRelation:
+      type: object
+      title: Bedrijf
+      required: [type, name, address]
+      properties:
+        type:
+          type: string
+          enum: [company]
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        emails:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+            format: email
+        phones:
+          $ref: "#/components/schemas/PhoneList"
+        mobilePhone:
+          type: string
+          maxLength: 50
+        address:
+          $ref: "#/components/schemas/RelationAddressInput"
+        postalAddress:
+          $ref: "#/components/schemas/RelationAddressInput"
+        language:
+          type: string
+          enum: [nl, en]
+          default: nl
+        notes:
+          type: string
+          maxLength: 1000
+        contactPerson:
+          $ref: "#/components/schemas/ContactPersonInput"
+        kvkNumber:
+          type: string
+          maxLength: 20
+        kvkEstablishmentNumber:
+          type: string
+          maxLength: 20
+        vatNumber:
+          type: string
+          maxLength: 20
+        iban:
+          type: string
+          maxLength: 34
+        website:
+          type: string
+          maxLength: 200
+        invoiceEmail:
+          type: string
+          format: email
+        quotesEmail:
+          type: string
+          format: email
+        isPartner:
+          type: boolean
+          default: false
+          description: Een samenwerkingspartner.
+    CreateRelationRequest:
+      description: Een persoon of een bedrijf, gekozen met `type`.
+      oneOf:
+        - $ref: "#/components/schemas/CreatePersonRelation"
+        - $ref: "#/components/schemas/CreateCompanyRelation"
+      discriminator:
+        propertyName: type
+        mapping:
+          person: "#/components/schemas/CreatePersonRelation"
+          company: "#/components/schemas/CreateCompanyRelation"
+    PhoneList:
+      type: array
+      maxItems: 5
+      items:
+        type: string
+        minLength: 1
+        maxLength: 50
+    ContactPersonInput:
+      type: object
+      properties:
+        firstName:
+          type: string
+          maxLength: 50
+        lastName:
+          type: string
+          maxLength: 50
+    UpdateRelationRequest:
+      type: object
+      description: >
+        Alleen de velden die je wijzigt. `firstName` en `lastName` zijn voor
+        een persoon; `name`, `contactPerson`, `kvkNumber`,
+        `kvkEstablishmentNumber`, `vatNumber`, `iban`, `website`,
+        `invoiceEmail`, `quotesEmail` en `isPartner` voor een bedrijf.
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        emails:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+            format: email
+        phones:
+          $ref: "#/components/schemas/PhoneList"
+        mobilePhone:
+          type: string
+          maxLength: 50
+        address:
+          $ref: "#/components/schemas/RelationAddressInput"
+        postalAddress:
+          description: Het aparte postadres; `null` zet het uit.
+          oneOf:
+            - $ref: "#/components/schemas/RelationAddressInput"
+            - type: "null"
+        language:
+          type: string
+          enum: [nl, en]
+        notes:
+          type: string
+          maxLength: 1000
+        contactPerson:
+          $ref: "#/components/schemas/ContactPersonInput"
+        kvkNumber:
+          type: string
+          maxLength: 20
+        kvkEstablishmentNumber:
+          type: string
+          maxLength: 20
+        vatNumber:
+          type: string
+          maxLength: 20
+        iban:
+          type: string
+          maxLength: 34
+        website:
+          type: string
+          maxLength: 200
+        invoiceEmail:
+          type: string
+          format: email
+        quotesEmail:
+          type: string
+          format: email
+        isPartner:
+          type: boolean
+
+    ProductKind:
+      type: string
+      enum: [label, advice, deliverable, surcharge, other]
+      description: >
+        `label` een energielabel, `advice` advies (zoals maatwerkadvies),
+        `deliverable` een bestand per adres in plaats van een label,
+        `surcharge` een toeslag (spoed, voorrijkosten), `other` overig.
+    PriceRule:
+      type: object
+      description: >
+        De afspraak van de klant op de prijs van het tarief: een vaste prijs
+        (`price`), een percentage korting (`percent_off`) of een bedrag
+        korting (`amount_off`).
+      required: [mode, value]
+      properties:
+        mode:
+          type: string
+          enum: [price, percent_off, amount_off]
+        value:
+          type: number
+          minimum: 0
+    Rate:
+      type: object
+      required:
+        - id
+        - name
+        - priceType
+        - price
+        - pricePerM2
+        - minimumPrice
+        - floorAreaFrom
+        - floorAreaTo
+        - houseTypes
+        - onRequest
+        - priceList
+        - deliveryArea
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: De naam van het tarief.
+        priceType:
+          type: string
+          enum: [fixed, per_m2, volume_tier]
+        price:
+          type: [number, "null"]
+          description: De vaste prijs, of de startprijs van een tarief per m². `null` bij op aanvraag.
+        pricePerM2:
+          type: [number, "null"]
+        minimumPrice:
+          type: [number, "null"]
+        floorAreaFrom:
+          type: [number, "null"]
+          description: De oppervlakte (m²) vanaf waar het tarief geldt; `null` voor elke oppervlakte.
+        floorAreaTo:
+          type: [number, "null"]
+        houseTypes:
+          type: array
+          description: De woningtypen waartoe het tarief beperkt is; leeg voor elk type.
+          items:
+            type: string
+            enum: [apartment, in_between, corner, duplex, detached, utilities]
+        onRequest:
+          type: boolean
+          description: "Op aanvraag: geen prijs, die wordt per project gezet."
+        priceList:
+          type: [string, "null"]
+          description: De naam van de prijslijst.
+        deliveryArea:
+          type: [array, "null"]
+          description: De postcodegebieden waar het tarief geldt, zoals `1000-1099`; `null` voor overal.
+          items:
+            type: string
+    Product:
+      type: object
+      required:
+        - id
+        - articleNumber
+        - name
+        - kind
+        - methods
+        - buildingTypes
+        - vatRate
+        - vatIncluded
+        - schedulable
+        - onRequestOnly
+        - priceRule
+        - rates
+      properties:
+        id:
+          type: string
+        articleNumber:
+          type: string
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/ProductKind"
+        methods:
+          type: array
+          description: De methoden van het product.
+          items:
+            type: string
+            enum:
+              - Energielabel basismethode
+              - Energielabel detailmethode
+              - Energielabel detailmethode (vergunning)
+              - Energielabel detailmethode (oplevering)
+              - Maatwerkadvies
+              - Overig
+        buildingTypes:
+          type: array
+          items:
+            type: string
+            enum: [Homes, Utilities]
+        vatRate:
+          type: number
+          description: Het btw-percentage, zoals 21.
+          examples: [21]
+        vatIncluded:
+          type: boolean
+          description: Of de prijzen inclusief btw zijn.
+        schedulable:
+          type: boolean
+          description: Een adres met dit product heeft een bezoek nodig.
+        onRequestOnly:
+          type: boolean
+        priceRule:
+          oneOf:
+            - $ref: "#/components/schemas/PriceRule"
+            - type: "null"
+        rates:
+          type: array
+          items:
+            $ref: "#/components/schemas/Rate"
+      examples:
+        - id: b1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f
+          articleNumber: EL-BASIS
+          name: Energielabel woning
+          kind: label
+          methods: [Energielabel basismethode]
+          buildingTypes: [Homes]
+          vatRate: 21
+          vatIncluded: true
+          schedulable: true
+          onRequestOnly: false
+          priceRule: null
+          rates:
+            - id: r_9a8b7c6d5e
+              name: Tot 150 m²
+              priceType: fixed
+              price: 245
+              pricePerM2: null
+              minimumPrice: null
+              floorAreaFrom: 0
+              floorAreaTo: 150
+              houseTypes: []
+              onRequest: false
+              priceList: Standaard
+              deliveryArea: null
+    ProductList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Product"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+
+    ProjectStatus:
+      type: string
+      enum: [request, quoted, confirmed, rejected, invoiced, cancelled]
+      description: >
+        `request` binnengekomen, `quoted` heeft een offerte, `confirmed`
+        bevestigd, `rejected` afgewezen, `invoiced` gefactureerd, `cancelled`
+        geannuleerd.
+    ProjectType:
+      type: string
+      enum: [individual, complex, permit_application, energy_label, consultation]
+    ProjectCustomer:
+      type: object
+      required: [id, name, email, phone, type]
+      properties:
+        id:
+          type: [string, "null"]
+        name:
+          type: string
+        email:
+          type: [string, "null"]
+        phone:
+          type: [string, "null"]
+        type:
+          description: Het type van de relatie, of `null` als dat niet bekend is.
+          oneOf:
+            - $ref: "#/components/schemas/RelationType"
+            - type: "null"
+    ProjectBase:
+      type: object
+      required:
+        - id
+        - number
+        - type
+        - status
+        - archived
+        - source
+        - customer
+        - partner
+        - advisor
+        - remarks
+        - deadline
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        number:
+          type: string
+          description: Het nummer of de naam van het project.
+          examples: [2026-0042]
+        type:
+          $ref: "#/components/schemas/ProjectType"
+        status:
+          $ref: "#/components/schemas/ProjectStatus"
+        archived:
+          type: boolean
+        source:
+          type: string
+          description: Waar het project vandaan kwam. Via deze API is dat `api`.
+          enum: [website, referral, direct, phone, email, public_form, api, portal]
+        customer:
+          $ref: "#/components/schemas/ProjectCustomer"
+        partner:
+          description: De samenwerkingspartner waarlangs het project binnenkwam.
+          oneOf:
+            - type: object
+              required: [id, name]
+              properties:
+                id:
+                  type: string
+                name:
+                  type: [string, "null"]
+            - type: "null"
+        advisor:
+          description: De adviseur van het project.
+          oneOf:
+            - $ref: "#/components/schemas/PersonRef"
+            - type: "null"
+        remarks:
+          type: [string, "null"]
+        deadline:
+          type: [string, "null"]
+          format: date
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ProjectListItem:
+      allOf:
+        - $ref: "#/components/schemas/ProjectBase"
+        - type: object
+          required: [priceOnRequest, addresses]
+          properties:
+            priceOnRequest:
+              type: boolean
+              description: Of het project (deels) op aanvraag is.
+            addresses:
+              type: array
+              items:
+                type: object
+                required: [addressId, street, houseNumber, addition, postalCode, city]
+                properties:
+                  addressId:
+                    type: string
+                    description: Het adres van het gebouw.
+                  street:
+                    type: string
+                  houseNumber:
+                    type: string
+                  addition:
+                    type: [string, "null"]
+                  postalCode:
+                    type: string
+                  city:
+                    type: string
+    ProjectList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectListItem"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    OrderLine:
+      type: object
+      required:
+        - id
+        - productId
+        - articleNumber
+        - name
+        - kind
+        - rateId
+        - rateName
+        - unitPrice
+        - vatRate
+        - vatIncluded
+        - quantity
+        - isCustom
+      properties:
+        id:
+          type: string
+        productId:
+          type: [string, "null"]
+        articleNumber:
+          type: [string, "null"]
+          description: "`null` bij een eigen regel."
+        name:
+          type: [string, "null"]
+        kind:
+          oneOf:
+            - $ref: "#/components/schemas/ProductKind"
+            - type: "null"
+        rateId:
+          type: [string, "null"]
+        rateName:
+          type: [string, "null"]
+        unitPrice:
+          type: [number, "null"]
+          description: "De prijs per stuk in euro. `null` is op aanvraag: de prijs volgt later."
+        vatRate:
+          type: [number, "null"]
+        vatIncluded:
+          type: boolean
+        quantity:
+          type: number
+        isCustom:
+          type: boolean
+          description: Een eigen regel, zonder product uit de catalogus.
+    ProjectAddress:
+      type: object
+      description: >
+        Een adres van het project. `id` is het adres in dit project (wat de
+        dossier- en bezoek-endpoints `dossierAddressId` noemen); `addressId`
+        is het gebouw, gedeeld door elk project en dossier op dat adres.
+      required:
+        - id
+        - addressId
+        - dossierId
+        - status
+        - street
+        - houseNumber
+        - addition
+        - postalCode
+        - city
+        - floorArea
+        - constructionYear
+        - buildingType
+        - contact
+        - priceOnRequest
+        - lines
+      properties:
+        id:
+          type: string
+        addressId:
+          type: string
+        dossierId:
+          type: [string, "null"]
+          description: Het dossier van het adres, als het er een heeft.
+        status:
+          type: [string, "null"]
+          enum: [pending, in_progress, completed, cancelled, null]
+          description: Hoe het werk aan het adres ervoor staat.
+        street:
+          type: string
+        houseNumber:
+          type: string
+        addition:
+          type: [string, "null"]
+        postalCode:
+          type: string
+        city:
+          type: string
+        floorArea:
+          type: [string, "null"]
+          description: De gebruiksoppervlakte in m², als tekst uit de BAG.
+          examples: ["112"]
+        constructionYear:
+          type: [string, "null"]
+          examples: ["1925"]
+        buildingType:
+          type: [string, "null"]
+        contact:
+          description: Met wie het bezoek wordt geregeld, als dat niet de klant is.
+          oneOf:
+            - type: object
+              required: [name, email, phone]
+              properties:
+                name:
+                  type: string
+                email:
+                  type: [string, "null"]
+                phone:
+                  type: [string, "null"]
+            - type: "null"
+        priceOnRequest:
+          type: boolean
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderLine"
+    Project:
+      allOf:
+        - $ref: "#/components/schemas/ProjectBase"
+        - type: object
+          required: [addresses]
+          properties:
+            addresses:
+              type: array
+              items:
+                $ref: "#/components/schemas/ProjectAddress"
+    ProjectAddressInput:
+      type: object
+      required: [postalCode, houseNumber]
+      properties:
+        postalCode:
+          $ref: "#/components/schemas/PostalCodeInput"
+        houseNumber:
+          $ref: "#/components/schemas/HouseNumberInput"
+        addition:
+          type: string
+          maxLength: 20
+        street:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Alleen gebruikt als het adres niet in de BAG staat.
+        city:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Alleen gebruikt als het adres niet in de BAG staat.
+        productIds:
+          type: array
+          maxItems: 20
+          description: >
+            De producten voor dit adres (zie `GET /products`). Weggelaten: het
+            product dat het scherm voor het adres zou kiezen, of op aanvraag
+            als er geen past. Een product dat twee keer staat, is één regel.
+            Alleen toeslagen kan niet.
+          items:
+            type: string
+            minLength: 1
+        contact:
+          type: object
+          description: Met wie het bezoek wordt geregeld, als dat niet de klant is.
+          required: [name]
+          properties:
+            name:
+              type: string
+              minLength: 1
+              maxLength: 200
+            email:
+              type: string
+              format: email
+              maxLength: 320
+            phone:
+              type: string
+              maxLength: 50
+    CreateProjectRequest:
+      type: object
+      required: [customerId, addresses]
+      properties:
+        customerId:
+          type: string
+          minLength: 1
+          description: Een bestaande, niet gearchiveerde relatie van de organisatie.
+        partnerId:
+          type: string
+          minLength: 1
+          description: Een samenwerkingspartner waarlangs de aanvraag binnenkwam.
+        type:
+          $ref: "#/components/schemas/ProjectType"
+        number:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: "De naam van het project. Weggelaten: het volgende nummer (2026-0042)."
+        remarks:
+          type: string
+          maxLength: 5000
+        deadline:
+          type: string
+          format: date
+          description: "Weggelaten: de deadline uit de afspraken."
+        advisorId:
+          type: string
+          minLength: 1
+          description: "Een lid dat het project adviseert. Weggelaten: de houder van de sleutel."
+        addresses:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/ProjectAddressInput"
+    UpdateProjectRequest:
+      type: object
+      properties:
+        number:
+          type: string
+          minLength: 1
+          maxLength: 64
+        remarks:
+          type: [string, "null"]
+          maxLength: 5000
+          description: "`null` maakt de opmerkingen leeg."
+        deadline:
+          type: [string, "null"]
+          format: date
+        customerId:
+          type: string
+          minLength: 1
+        partnerId:
+          type: [string, "null"]
+          minLength: 1
+          description: "`null` haalt de samenwerkingspartner weg."
+    AddProjectAddressesRequest:
+      type: object
+      required: [addresses]
+      properties:
+        addresses:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/ProjectAddressInput"
+
+    DossierStatus:
+      type: string
+      enum: [new, in_progress, dossier_complete, registered, delivered, auditing, cancelled]
+      description: >
+        `new` nieuw, `in_progress` in behandeling, `dossier_complete` dossier
+        compleet, `registered` geregistreerd, `delivered` opgeleverd zonder
+        energielabel, `auditing` in audit, `cancelled` ingetrokken.
+    DossierPriority:
+      type: string
+      enum: [low, normal, high, urgent]
+    AddressStand:
+      type: string
+      enum: [requested, to_plan, at_bessy, invited, planned, in_progress, done, dropped]
+      description: >
+        Waar het adres staat in het werk: `requested` aangevraagd, `to_plan`
+        nog te plannen, `at_bessy` ligt bij Bessy, `invited` de klant is
+        uitgenodigd om te plannen, `planned` gepland, `in_progress` wordt
+        uitgewerkt, `done` klaar, `dropped` vervallen.
+    HoldReason:
+      type: string
+      enum: [no_contact, refused, waiting_customer, other, not_home, contact_cancelled, needs_call, waiting_payment]
+      description: Waarom het werk aan het adres stilstaat.
+    DossierAddressSummary:
+      type: object
+      required: [id, addressId, street, houseNumber, addition, postalCode, city]
+      properties:
+        id:
+          type: string
+          description: Het adres in dit dossier (`dossierAddressId`).
+        addressId:
+          type: [string, "null"]
+          description: Het gebouw.
+        street:
+          type: string
+        houseNumber:
+          type: string
+        addition:
+          type: [string, "null"]
+        postalCode:
+          type: string
+        city:
+          type: string
+    DossierSummary:
+      type: object
+      required:
+        - id
+        - name
+        - status
+        - priority
+        - archived
+        - projectId
+        - customerId
+        - assignedTo
+        - dueDate
+        - addressCount
+        - addresses
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          $ref: "#/components/schemas/DossierStatus"
+        priority:
+          $ref: "#/components/schemas/DossierPriority"
+        archived:
+          type: boolean
+        projectId:
+          type: [string, "null"]
+        customerId:
+          type: [string, "null"]
+        assignedTo:
+          description: De behandelaar.
+          oneOf:
+            - $ref: "#/components/schemas/PersonRef"
+            - type: "null"
+        dueDate:
+          type: [string, "null"]
+          format: date
+        addressCount:
+          type: integer
+        addresses:
+          type: array
+          items:
+            $ref: "#/components/schemas/DossierAddressSummary"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    DossierList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DossierSummary"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    DossierAddress:
+      allOf:
+        - $ref: "#/components/schemas/DossierAddressSummary"
+        - type: object
+          required:
+            - status
+            - holdReason
+            - visitingAdvisor
+            - registrationAdvisor
+            - products
+            - energyLabel
+            - visit
+          properties:
+            status:
+              description: Waar het adres staat in het werk. `null` als je het werk van de organisatie niet mag lezen.
+              oneOf:
+                - $ref: "#/components/schemas/AddressStand"
+                - type: "null"
+            holdReason:
+              oneOf:
+                - $ref: "#/components/schemas/HoldReason"
+                - type: "null"
+            visitingAdvisor:
+              description: De opname-adviseur.
+              oneOf:
+                - $ref: "#/components/schemas/PersonRef"
+                - type: "null"
+            registrationAdvisor:
+              description: De registrerend adviseur.
+              oneOf:
+                - $ref: "#/components/schemas/PersonRef"
+                - type: "null"
+            products:
+              type: array
+              items:
+                type: object
+                required: [lineId, productId, articleNumber, description, isCustom, quantity]
+                properties:
+                  lineId:
+                    type: string
+                  productId:
+                    type: [string, "null"]
+                  articleNumber:
+                    type: [string, "null"]
+                  description:
+                    type: [string, "null"]
+                  isCustom:
+                    type: boolean
+                  quantity:
+                    type: number
+            energyLabel:
+              description: Het energielabel, zodra het geregistreerd is.
+              oneOf:
+                - type: object
+                  required: [registrationNumber, energyClass, registeredAt]
+                  properties:
+                    registrationNumber:
+                      type: string
+                    energyClass:
+                      type: [string, "null"]
+                      examples: [A]
+                    registeredAt:
+                      type: [string, "null"]
+                      format: date-time
+                - type: "null"
+            visit:
+              description: Het bezoek, zodra het een datum heeft.
+              oneOf:
+                - type: object
+                  required: [date, startTime, durationMinutes]
+                  properties:
+                    date:
+                      type: string
+                      format: date
+                    startTime:
+                      type: [string, "null"]
+                    durationMinutes:
+                      type: [integer, "null"]
+                - type: "null"
+    Dossier:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - status
+        - priority
+        - archived
+        - projectId
+        - customerId
+        - assignedTo
+        - dueDate
+        - completedAt
+        - registeredAt
+        - createdAt
+        - updatedAt
+        - addresses
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, "null"]
+        status:
+          $ref: "#/components/schemas/DossierStatus"
+        priority:
+          $ref: "#/components/schemas/DossierPriority"
+        archived:
+          type: boolean
+        projectId:
+          type: [string, "null"]
+        customerId:
+          type: [string, "null"]
+        assignedTo:
+          oneOf:
+            - $ref: "#/components/schemas/PersonRef"
+            - type: "null"
+        dueDate:
+          type: [string, "null"]
+          format: date
+        completedAt:
+          type: [string, "null"]
+          format: date-time
+        registeredAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        addresses:
+          type: array
+          items:
+            $ref: "#/components/schemas/DossierAddress"
+    UpdateDossierRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+          maxLength: 5000
+        priority:
+          $ref: "#/components/schemas/DossierPriority"
+        dueDate:
+          type: [string, "null"]
+          format: date
+          description: De deadline; `null` maakt hem leeg.
+    SetAdvisorsRequest:
+      type: object
+      additionalProperties: false
+      description: Geef `visitingAdvisorId`, `registrationAdvisorId` of allebei.
+      properties:
+        addressIds:
+          type: array
+          minItems: 1
+          maxItems: 500
+          description: "De adressen (`id` of `addressId`); weggelaten: alle adressen."
+          items:
+            type: string
+            minLength: 1
+        visitingAdvisorId:
+          type: [string, "null"]
+          minLength: 1
+          description: "Weggelaten: blijft. `null`: geen opname-adviseur."
+        registrationAdvisorId:
+          type: [string, "null"]
+          minLength: 1
+          description: "Weggelaten: blijft. `null`: geen registrerend adviseur."
+    SetProductsRequest:
+      type: object
+      additionalProperties: false
+      required: [products]
+      properties:
+        products:
+          type: array
+          maxItems: 100
+          description: De hele lijst met catalogusproducten van het adres.
+          items:
+            type: object
+            additionalProperties: false
+            required: [productId]
+            properties:
+              productId:
+                type: string
+                minLength: 1
+              rateId:
+                type: [string, "null"]
+                minLength: 1
+              unitPrice:
+                type: [number, "null"]
+                minimum: 0
+                description: De prijs per stuk in euro, exclusief of inclusief btw zoals het product zegt.
+
+    FileVisibility:
+      type: string
+      enum: [public, dossier, private]
+      description: >
+        `public`: de klant ziet het ook in het portaal. `dossier`: alleen de
+        organisatie. `private`: alleen wie het uploadde.
+    FileTypeId:
+      type: string
+      enum:
+        - otd
+        - client-checklist
+        - otd-client-checklist
+        - epa-files
+        - property-profile-photo
+        - floor-plans
+        - monitoring-files
+        - monitoring-export
+        - recording-forms
+        - quality-declarations
+        - bouwjaar-opleverdatum
+        - energy-label
+        - mwa-report
+      description: Zie `GET /file-types` voor de namen.
+    FileType:
+      type: object
+      required: [id, name, description, onePerDossier, pdfOnly, requiresRegistrationNumber]
+      properties:
+        id:
+          $ref: "#/components/schemas/FileTypeId"
+        name:
+          $ref: "#/components/schemas/LocalizedText"
+        description:
+          $ref: "#/components/schemas/LocalizedText"
+        onePerDossier:
+          type: boolean
+          description: Eén bestand per dossier; een ander bestand markeren haalt het van het eerste.
+        pdfOnly:
+          type: boolean
+        requiresRegistrationNumber:
+          type: boolean
+          description: Vraagt `registrationNumber` en `dossierAddressId`.
+    File:
+      type: object
+      description: Een bestand of een map van een dossier.
+      required:
+        - id
+        - name
+        - path
+        - parentId
+        - isFolder
+        - size
+        - mimeType
+        - fileType
+        - registrationNumber
+        - dossierAddressId
+        - visibility
+        - deletionRequested
+        - shadowOf
+        - uploadedByUserId
+        - uploadedAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        path:
+          type: string
+          description: Het hele pad in het dossier.
+          examples: [Opname/Formulieren/opnameformulier.pdf]
+        parentId:
+          type: [string, "null"]
+          description: De map; `null` bovenaan.
+        isFolder:
+          type: boolean
+        size:
+          type: [integer, "null"]
+          description: In bytes; `null` bij een map.
+        mimeType:
+          type: [string, "null"]
+        fileType:
+          oneOf:
+            - $ref: "#/components/schemas/FileTypeId"
+            - type: "null"
+        registrationNumber:
+          type: [string, "null"]
+          description: Alleen bij `energy-label`.
+        dossierAddressId:
+          type: [string, "null"]
+          description: "Alleen bij `energy-label`: het adres waarvoor het label is."
+        visibility:
+          $ref: "#/components/schemas/FileVisibility"
+        deletionRequested:
+          type: boolean
+          description: De klant vroeg om zijn upload te verwijderen; de organisatie beslist.
+        shadowOf:
+          type: [string, "null"]
+          description: Een verwijzing op een tweede plek naar het bestand met deze `id`.
+        uploadedByUserId:
+          type: [string, "null"]
+          description: "`null` als de klant het uploadde."
+        uploadedAt:
+          type: [string, "null"]
+          format: date-time
+        updatedAt:
+          type: [string, "null"]
+          format: date-time
+      examples:
+        - id: n_4d5e6f7a8b
+          name: opnameformulier.pdf
+          path: Opname/Formulieren/opnameformulier.pdf
+          parentId: f_3c4d5e6f7a
+          isFolder: false
+          size: 482113
+          mimeType: application/pdf
+          fileType: recording-forms
+          registrationNumber: null
+          dossierAddressId: null
+          visibility: dossier
+          deletionRequested: false
+          shadowOf: null
+          uploadedByUserId: u_5d8e2f1a9c
+          uploadedAt: "2026-11-30T09:20:00.000Z"
+          updatedAt: "2026-11-30T09:20:00.000Z"
+    FileList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/File"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    FileName:
+      type: string
+      minLength: 1
+      maxLength: 255
+      description: Een naam zonder `/` of `\`, en niet `.` of `..`.
+    FolderPath:
+      type: string
+      maxLength: 1000
+      description: >
+        Een map in het dossier als `Map/Submap`, hoogstens 20 namen. Wat nog
+        niet bestaat, wordt gemaakt. Geef `folderPath` of `folderId`, niet
+        allebei.
+      examples: [Opname/Formulieren]
+    RequestUploadsRequest:
+      type: object
+      additionalProperties: false
+      required: [files]
+      properties:
+        files:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, size, mimeType]
+            properties:
+              name:
+                $ref: "#/components/schemas/FileName"
+              size:
+                type: integer
+                minimum: 1
+                maximum: 5368709120
+                description: De grootte in bytes, hoogstens 5 GiB.
+              mimeType:
+                type: string
+                description: Het mediatype, zoals `application/pdf`. Parameters na `;` vallen weg.
+                examples: [application/pdf]
+              folderPath:
+                $ref: "#/components/schemas/FolderPath"
+              folderId:
+                type: string
+                minLength: 1
+                description: Een map van het dossier, in plaats van `folderPath`.
+    UploadLink:
+      type: object
+      required: [key, uploadUrl, method, headers, expiresAt, name, folderPath]
+      properties:
+        key:
+          type: string
+          description: Stuur deze `key` in stap 2 mee.
+        uploadUrl:
+          type: string
+          format: uri
+          description: Stuur het bestand hierheen met een PUT.
+        method:
+          type: string
+          enum: [PUT]
+        headers:
+          type: object
+          description: De headers die de PUT meestuurt.
+          required: [Content-Type]
+          properties:
+            Content-Type:
+              type: string
+        expiresAt:
+          type: string
+          format: date-time
+          description: Tot wanneer de link werkt (15 minuten).
+        name:
+          type: string
+        folderPath:
+          type: [string, "null"]
+          description: De map waarin het bestand komt; `null` bovenaan.
+    CompleteUploadsRequest:
+      type: object
+      additionalProperties: false
+      required: [uploads]
+      properties:
+        uploads:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, name]
+            properties:
+              key:
+                type: string
+                minLength: 1
+                maxLength: 500
+                description: De `key` uit stap 1.
+              name:
+                $ref: "#/components/schemas/FileName"
+              folderPath:
+                $ref: "#/components/schemas/FolderPath"
+              folderId:
+                type: string
+                minLength: 1
+                description: Een map van het dossier, in plaats van `folderPath`.
+              visibility:
+                $ref: "#/components/schemas/FileVisibility"
+              fileType:
+                $ref: "#/components/schemas/FileTypeId"
+              registrationNumber:
+                type: string
+                minLength: 1
+                maxLength: 50
+                description: "Nodig bij `fileType: energy-label`: het nummer van het label."
+              dossierAddressId:
+                type: string
+                minLength: 1
+                description: "Nodig bij `energy-label`: het adres van het dossier waarvoor het label is (`id` of `addressId`)."
+    CreateFolderRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          $ref: "#/components/schemas/FileName"
+        parentId:
+          type: [string, "null"]
+          minLength: 1
+          description: "De map waarin hij komt; weggelaten of `null`: bovenaan."
+    UpdateFileRequest:
+      type: object
+      additionalProperties: false
+      description: Geef minstens een van `name`, `parentId`, `visibility` of `fileType`.
+      properties:
+        name:
+          $ref: "#/components/schemas/FileName"
+        parentId:
+          type: [string, "null"]
+          minLength: 1
+          description: "Verplaats naar deze map; `null`: bovenaan."
+        visibility:
+          $ref: "#/components/schemas/FileVisibility"
+        fileType:
+          description: "`null` haalt het bestandstype weg."
+          oneOf:
+            - $ref: "#/components/schemas/FileTypeId"
+            - type: "null"
+        registrationNumber:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: "Nodig bij `fileType: energy-label`."
+        dossierAddressId:
+          type: string
+          minLength: 1
+          description: "Nodig bij `fileType: energy-label`."
+    DownloadLink:
+      type: object
+      required: [url, name, expiresAt]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Haal het bestand hier op, zonder API-sleutel.
+        name:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+          description: Tot wanneer de link werkt (5 minuten).
+
+    VisitStatus:
+      type: string
+      enum: [to_plan, planned, cancelled]
+      description: "`to_plan` nog te plannen, `planned` gepland, `cancelled` vervallen."
+    VisitProgress:
+      type: string
+      enum: [confirmed, on_the_way, busy, visited, not_home, contact_cancelled]
+      description: >
+        `confirmed` bevestigd door de contactpersoon, `on_the_way` onderweg,
+        `busy` bezig, `visited` bezocht, `not_home` niemand thuis,
+        `contact_cancelled` afgezegd door de contactpersoon.
+    VisitMoment:
+      type: object
+      required: [date, startTime, endTime, startsAt, endsAt]
+      properties:
+        date:
+          type: [string, "null"]
+          format: date
+          description: De dag op de Nederlandse klok.
+        startTime:
+          type: [string, "null"]
+          description: De begintijd (`HH:mm`) op de Nederlandse klok.
+          examples: ["09:30"]
+        endTime:
+          type: [string, "null"]
+          description: De eindtijd (`HH:mm`), begintijd plus duur.
+        startsAt:
+          type: [string, "null"]
+          format: date-time
+          description: Het begin in UTC.
+        endsAt:
+          type: [string, "null"]
+          format: date-time
+          description: Het eind in UTC, ook goed rond de overgang naar zomer- of wintertijd.
+    Visit:
+      allOf:
+        - $ref: "#/components/schemas/VisitMoment"
+        - type: object
+          required:
+            - id
+            - status
+            - progress
+            - durationMinutes
+            - projectId
+            - projectNumber
+            - dossierIds
+            - addresses
+            - advisor
+            - attendees
+          properties:
+            id:
+              type: string
+            status:
+              $ref: "#/components/schemas/VisitStatus"
+            progress:
+              oneOf:
+                - $ref: "#/components/schemas/VisitProgress"
+                - type: "null"
+            durationMinutes:
+              type: [integer, "null"]
+            projectId:
+              type: [string, "null"]
+            projectNumber:
+              type: [string, "null"]
+            dossierIds:
+              type: array
+              items:
+                type: string
+            addresses:
+              type: array
+              items:
+                type: object
+                required: [dossierAddressId, dossierId, label]
+                properties:
+                  dossierAddressId:
+                    type: string
+                  dossierId:
+                    type: [string, "null"]
+                  label:
+                    type: string
+                    examples: [Damrak 1A, 1012AB Amsterdam]
+            advisor:
+              description: Wie er heen gaat.
+              oneOf:
+                - type: object
+                  required: [id, name]
+                  properties:
+                    id:
+                      type: string
+                    name:
+                      type: string
+                - type: "null"
+            attendees:
+              type: array
+              description: Wie er bij is.
+              items:
+                type: object
+                required: [id, name]
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+    VisitWithNotification:
+      allOf:
+        - $ref: "#/components/schemas/Visit"
+        - type: object
+          required: [customerNotification]
+          properties:
+            customerNotification:
+              type: string
+              enum: [sent, no_email, failed, not_requested]
+              description: >
+                Hoe de bevestiging aan de klant ging: `sent` verstuurd,
+                `no_email` geen e-mailadres bekend, `failed` niet gelukt,
+                `not_requested` niet gevraagd (`notifyCustomer` was false).
+    VisitListItem:
+      allOf:
+        - $ref: "#/components/schemas/VisitMoment"
+        - type: object
+          required:
+            - id
+            - status
+            - progress
+            - durationMinutes
+            - projectId
+            - projectNumber
+            - dossierId
+            - dossierAddressIds
+            - addressCount
+            - address
+            - advisor
+            - attendeeIds
+          properties:
+            id:
+              type: string
+            status:
+              type: string
+              enum: [planned]
+            progress:
+              oneOf:
+                - $ref: "#/components/schemas/VisitProgress"
+                - type: "null"
+            durationMinutes:
+              type: [integer, "null"]
+            projectId:
+              type: [string, "null"]
+            projectNumber:
+              type: [string, "null"]
+            dossierId:
+              type: [string, "null"]
+            dossierAddressIds:
+              type: array
+              items:
+                type: string
+            addressCount:
+              type: integer
+            address:
+              description: Het (eerste) adres van het bezoek.
+              oneOf:
+                - type: object
+                  required: [street, houseNumber, addition, postalCode, city]
+                  properties:
+                    street:
+                      type: string
+                    houseNumber:
+                      type: string
+                    addition:
+                      type: [string, "null"]
+                    postalCode:
+                      type: string
+                    city:
+                      type: string
+                - type: "null"
+            advisor:
+              oneOf:
+                - $ref: "#/components/schemas/PersonRef"
+                - type: "null"
+            attendeeIds:
+              type: array
+              items:
+                type: string
+    VisitList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitListItem"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    Slot:
+      type: object
+      required: [date, startTime, endTime, startsAt, endsAt, advisor, extraTravelMinutes, dayVisits]
+      properties:
+        date:
+          type: string
+          format: date
+        startTime:
+          type: [string, "null"]
+        endTime:
+          type: [string, "null"]
+        startsAt:
+          type: [string, "null"]
+          format: date-time
+        endsAt:
+          type: [string, "null"]
+          format: date-time
+        advisor:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+        extraTravelMinutes:
+          type: number
+          description: Hoeveel minuten rijden dit bezoek aan de dag van de adviseur toevoegt.
+        dayVisits:
+          type: integer
+          description: Hoeveel bezoeken de adviseur die dag al heeft.
+    SlotList:
+      type: object
+      required: [dossierAddressId, durationMinutes, deadline, data]
+      properties:
+        dossierAddressId:
+          type: string
+        durationMinutes:
+          type: integer
+          description: De duur waarmee is gezocht.
+        deadline:
+          type: [string, "null"]
+          format: date
+          description: Tot wanneer is gezocht.
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Slot"
+      examples:
+        - dossierAddressId: da_1a2b3c4d5e
+          durationMinutes: 60
+          deadline: "2026-12-18"
+          data:
+            - date: "2026-12-03"
+              startTime: "09:30"
+              endTime: "10:30"
+              startsAt: "2026-12-03T08:30:00.000Z"
+              endsAt: "2026-12-03T09:30:00.000Z"
+              advisor:
+                id: u_5d8e2f1a9c
+                name: Sanne de Vries
+              extraTravelMinutes: 12
+              dayVisits: 3
+    TimeOfDay:
+      type: string
+      pattern: "^([01]\\d|2[0-3]):[0-5]\\d$"
+      description: Een tijd `HH:mm` op de Nederlandse klok.
+      examples: ["09:30"]
+    PlanVisitRequest:
+      type: object
+      required: [dossierAddressId, date]
+      properties:
+        dossierAddressId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Het adres in een project of dossier (`addresses[].id`).
+        date:
+          type: string
+          format: date
+          description: Een bestaande datum.
+        time:
+          $ref: "#/components/schemas/TimeOfDay"
+        durationMinutes:
+          type: integer
+          minimum: 5
+          maximum: 1440
+        advisorId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Wie er heen gaat.
+        attendeeIds:
+          type: array
+          maxItems: 20
+          description: Wie er bij is.
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+        togetherWith:
+          type: array
+          maxItems: 500
+          description: Meer adressen zonder dossier van hetzelfde project, in hetzelfde bezoek.
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+        notifyCustomer:
+          type: boolean
+          default: false
+          description: Stuur de contactpersoon, of anders de klant, de bevestiging met een agenda-uitnodiging.
+    MoveVisitRequest:
+      type: object
+      required: [date]
+      properties:
+        date:
+          type: string
+          format: date
+        time:
+          $ref: "#/components/schemas/TimeOfDay"
+        durationMinutes:
+          type: integer
+          minimum: 5
+          maximum: 1440
+        advisorId:
+          type: string
+          minLength: 1
+          maxLength: 100
+        notifyCustomer:
+          type: boolean
+          default: false
+    VisitAttendeesRequest:
+      type: object
+      required: [attendeeIds]
+      properties:
+        attendeeIds:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+    VisitProgressRequest:
+      type: object
+      required: [progress]
+      properties:
+        progress:
+          type: [string, "null"]
+          enum: [confirmed, on_the_way, busy, visited, not_home, null]
+          description: "`null` haalt de voortgang weg."
+
+    WebhookEventBase:
+      type: object
+      required: [id, type, createdAt, organizationId, data]
+      properties:
+        id:
+          type: string
+          description: De `id` van de gebeurtenis, met `evt_` ervoor. Gelijk bij elke nieuwe poging.
+        type:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        organizationId:
+          type: string
+    ProjectEvent:
+      allOf:
+        - $ref: "#/components/schemas/WebhookEventBase"
+        - type: object
+          properties:
+            type:
+              type: string
+              enum: [project.created, project.updated]
+            data:
+              type: object
+              required: [projectId]
+              properties:
+                projectId:
+                  type: string
+    DossierStatusChangedEvent:
+      allOf:
+        - $ref: "#/components/schemas/WebhookEventBase"
+        - type: object
+          properties:
+            type:
+              type: string
+              enum: [dossier.status_changed]
+            data:
+              type: object
+              required: [dossierId, projectId, status, previousStatus]
+              properties:
+                dossierId:
+                  type: string
+                projectId:
+                  type: [string, "null"]
+                status:
+                  $ref: "#/components/schemas/DossierStatus"
+                previousStatus:
+                  type: string
+    FileUploadedEvent:
+      allOf:
+        - $ref: "#/components/schemas/WebhookEventBase"
+        - type: object
+          properties:
+            type:
+              type: string
+              enum: [file.uploaded]
+            data:
+              type: object
+              required: [fileId, dossierId, uploadedByCustomer]
+              properties:
+                fileId:
+                  type: string
+                dossierId:
+                  type: string
+                uploadedByCustomer:
+                  type: boolean
+    VisitEvent:
+      allOf:
+        - $ref: "#/components/schemas/WebhookEventBase"
+        - type: object
+          properties:
+            type:
+              type: string
+              enum: [visit.planned, visit.moved, visit.cancelled]
+            data:
+              type: object
+              required: [visitId, projectId, dossierAddressIds, dossierIds]
+              properties:
+                visitId:
+                  type: string
+                projectId:
+                  type: [string, "null"]
+                dossierAddressIds:
+                  type: array
+                  items:
+                    type: string
+                dossierIds:
+                  type: array
+                  items:
+                    type: string
+    WebhookTestEvent:
+      allOf:
+        - $ref: "#/components/schemas/WebhookEventBase"
+        - type: object
+          properties:
+            type:
+              type: string
+              enum: [webhook.test]
+            data:
+              type: object
+              required: [webhookId]
+              properties:
+                webhookId:
+                  type: string
+
+  examples:
+    CompanyRelation:
+      summary: Een bedrijf
+      value:
+        id: 3f2a6c1e-8b7d-4e21-9a55-0c1d2e3f4a5b
+        type: company
+        name: Voorbeeld Vastgoed B.V.
+        firstName: null
+        lastName: null
+        contactPerson:
+          firstName: Sanne
+          lastName: de Vries
+        emails: [info@voorbeeldvastgoed.nl]
+        phones: ["+31201234567"]
+        mobilePhone: null
+        invoiceEmail: facturen@voorbeeldvastgoed.nl
+        quotesEmail: null
+        website: null
+        kvkNumber: "12345678"
+        kvkEstablishmentNumber: null
+        vatNumber: null
+        iban: null
+        address:
+          street: Damrak
+          houseNumber: "1"
+          addition: A
+          postalCode: 1012AB
+          city: Amsterdam
+        postalAddress: null
+        visitingAddress: null
+        isPartner: true
+        language: nl
+        notes: null
+        groupId: null
+        archived: false
+        createdAt: "2026-11-30T09:00:00.000Z"
+        updatedAt: "2026-11-30T09:00:00.000Z"
+    Project:
+      summary: Een project met één adres
+      value:
+        id: 9e8d7c6b-5a4f-4e3d-2c1b-0a9f8e7d6c5b
+        number: 2026-0042
+        type: individual
+        status: request
+        archived: false
+        source: api
+        customer:
+          id: 3f2a6c1e-8b7d-4e21-9a55-0c1d2e3f4a5b
+          name: Pieter Jansen
+          email: pieter@voorbeeld.nl
+          phone: "+31612345678"
+          type: person
+        partner: null
+        advisor:
+          id: u_5d8e2f1a9c
+          name: Sanne de Vries
+        remarks: Sleutel ligt bij de buren.
+        deadline: "2026-12-18"
+        createdAt: "2026-11-30T09:15:00.000Z"
+        updatedAt: "2026-11-30T09:15:00.000Z"
+        addresses:
+          - id: da_1a2b3c4d5e
+            addressId: ad_6f7a8b9c0d
+            dossierId: null
+            status: pending
+            street: Damrak
+            houseNumber: "1"
+            addition: null
+            postalCode: 1012AB
+            city: Amsterdam
+            floorArea: "112"
+            constructionYear: "1925"
+            buildingType: in_between
+            contact: null
+            priceOnRequest: false
+            lines:
+              - id: l_7b8c9d0e1f
+                productId: b1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f
+                articleNumber: EL-BASIS
+                name: Energielabel woning
+                kind: label
+                rateId: r_9a8b7c6d5e
+                rateName: Tot 150 m²
+                unitPrice: 245
+                vatRate: 21
+                vatIncluded: true
+                quantity: 1
+                isCustom: false
+    Dossier:
+      summary: Een dossier met één adres
+      value:
+        id: 8d7c6b5a-4f3e-4d2c-9b1a-0f9e8d7c6b5a
+        name: Damrak 1, Amsterdam
+        description: null
+        status: in_progress
+        priority: normal
+        archived: false
+        projectId: 9e8d7c6b-5a4f-4e3d-2c1b-0a9f8e7d6c5b
+        customerId: 3f2a6c1e-8b7d-4e21-9a55-0c1d2e3f4a5b
+        assignedTo:
+          id: u_5d8e2f1a9c
+          name: Sanne de Vries
+        dueDate: "2026-12-18"
+        completedAt: null
+        registeredAt: null
+        createdAt: "2026-11-30T09:15:00.000Z"
+        updatedAt: "2026-11-30T10:00:00.000Z"
+        addresses:
+          - id: da_1a2b3c4d5e
+            addressId: ad_6f7a8b9c0d
+            street: Damrak
+            houseNumber: "1"
+            addition: null
+            postalCode: 1012AB
+            city: Amsterdam
+            status: planned
+            holdReason: null
+            visitingAdvisor:
+              id: u_5d8e2f1a9c
+              name: Sanne de Vries
+            registrationAdvisor: null
+            products:
+              - lineId: l_7b8c9d0e1f
+                productId: b1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f
+                articleNumber: EL-BASIS
+                description: Energielabel woning
+                isCustom: false
+                quantity: 1
+            energyLabel: null
+            visit:
+              date: "2026-12-03"
+              startTime: "09:30"
+              durationMinutes: 60
+    PlannedVisit:
+      summary: Een gepland bezoek
+      value:
+        id: v_6e7f8a9b0c
+        status: planned
+        progress: null
+        date: "2026-12-03"
+        startTime: "09:30"
+        endTime: "10:30"
+        startsAt: "2026-12-03T08:30:00.000Z"
+        endsAt: "2026-12-03T09:30:00.000Z"
+        durationMinutes: 60
+        projectId: 9e8d7c6b-5a4f-4e3d-2c1b-0a9f8e7d6c5b
+        projectNumber: 2026-0042
+        dossierIds: [8d7c6b5a-4f3e-4d2c-9b1a-0f9e8d7c6b5a]
+        addresses:
+          - dossierAddressId: da_1a2b3c4d5e
+            dossierId: 8d7c6b5a-4f3e-4d2c-9b1a-0f9e8d7c6b5a
+            label: Damrak 1, 1012AB Amsterdam
+        advisor:
+          id: u_5d8e2f1a9c
+          name: Sanne de Vries
+        attendees: []
+        customerNotification: sent

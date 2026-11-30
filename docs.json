@@ -1,8 +1,8 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "theme": "almond",
-  "name": "EPAdossier Klant-API",
-  "description": "De API voor klanten en samenwerkingspartners van een kantoor dat met EPAdossier werkt: aanvragen insturen, de stand volgen, het dossier ophalen en documenten uploaden.",
+  "name": "EPAdossier API",
+  "description": "De API's van EPAdossier: de Klant-API voor klanten en samenwerkingspartners van een kantoor, en de Organisatie-API voor kantoren zelf.",
   "colors": {
     "primary": "#0b4f4a",
     "light": "#7ccf00",
@@ -37,7 +37,7 @@
         "default": true,
         "tabs": [
           {
-            "tab": "Handleiding",
+            "tab": "Klant-API",
             "groups": [
               {
                 "group": "Aan de slag",
@@ -61,15 +61,53 @@
                 "pages": [
                   "fouten-en-limieten"
                 ]
+              },
+              {
+                "group": "API-referentie",
+                "openapi": {
+                  "source": "openapi.yaml",
+                  "directory": "api-reference"
+                }
               }
             ]
           },
           {
-            "tab": "API-referentie",
+            "tab": "Organisatie-API",
             "groups": [
               {
-                "group": "Endpoints",
-                "openapi": "openapi.yaml"
+                "group": "Aan de slag",
+                "pages": [
+                  "organisatie-api/index",
+                  "organisatie-api/sleutels",
+                  "organisatie-api/verzoeken"
+                ]
+              },
+              {
+                "group": "Werken met de API",
+                "pages": [
+                  "organisatie-api/projecten-aanmaken",
+                  "organisatie-api/bestanden",
+                  "organisatie-api/bezoeken"
+                ]
+              },
+              {
+                "group": "Meldingen",
+                "pages": [
+                  "organisatie-api/webhooks"
+                ]
+              },
+              {
+                "group": "Naslag",
+                "pages": [
+                  "organisatie-api/fouten"
+                ]
+              },
+              {
+                "group": "API-referentie",
+                "openapi": {
+                  "source": "organisatie-api/openapi.yaml",
+                  "directory": "organisatie-api/referentie"
+                }
               }
             ]
           }
