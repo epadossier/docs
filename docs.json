@@ -37,47 +37,12 @@
         "default": true,
         "tabs": [
           {
-            "tab": "Klant-API",
-            "groups": [
-              {
-                "group": "Aan de slag",
-                "pages": [
-                  "index",
-                  "sleutel",
-                  "omgevingen"
-                ]
-              },
-              {
-                "group": "Werken met de API",
-                "pages": [
-                  "aanvraag-insturen",
-                  "aanvragen-volgen",
-                  "dossier-ophalen",
-                  "documenten-uploaden"
-                ]
-              },
-              {
-                "group": "Naslag",
-                "pages": [
-                  "fouten-en-limieten"
-                ]
-              },
-              {
-                "group": "API-referentie",
-                "openapi": {
-                  "source": "openapi.yaml",
-                  "directory": "api-reference"
-                }
-              }
-            ]
-          },
-          {
             "tab": "Organisatie-API",
             "groups": [
               {
                 "group": "Aan de slag",
                 "pages": [
-                  "organisatie-api/index",
+                  "index",
                   "organisatie-api/sleutels",
                   "organisatie-api/verzoeken"
                 ]
@@ -109,7 +74,44 @@
                   "directory": "organisatie-api/referentie"
                 }
               }
-            ]
+            ],
+            "icon": "building-2"
+          },
+          {
+            "tab": "Klant-API",
+            "groups": [
+              {
+                "group": "Aan de slag",
+                "pages": [
+                  "klant-api",
+                  "sleutel",
+                  "omgevingen"
+                ]
+              },
+              {
+                "group": "Werken met de API",
+                "pages": [
+                  "aanvraag-insturen",
+                  "aanvragen-volgen",
+                  "dossier-ophalen",
+                  "documenten-uploaden"
+                ]
+              },
+              {
+                "group": "Naslag",
+                "pages": [
+                  "fouten-en-limieten"
+                ]
+              },
+              {
+                "group": "API-referentie",
+                "openapi": {
+                  "source": "openapi.yaml",
+                  "directory": "api-reference"
+                }
+              }
+            ],
+            "icon": "users"
           }
         ]
       }
@@ -139,5 +141,11 @@
     "socials": {
       "website": "https://epadossier.nl"
     }
-  }
+  },
+  "redirects": [
+    {
+      "source": "/organisatie-api",
+      "destination": "/"
+    }
+  ]
 }
