@@ -32,6 +32,7 @@ Een fout heeft altijd dezelfde vorm. Reageer in je software op `code`; `error` i
 | 400 | `RATE_NOT_FOUND` | Het tarief hoort niet bij dit product of deze prijslijst |
 | 400 | `RATE_NOT_FOR_AREA` | Het tarief is voor een andere oppervlakte |
 | 400 | `SURCHARGE_ONLY` | Alleen een toeslag besteld, zonder product |
+| 400 | `INVALID_MOMENT` | Het gekozen moment is niet een van de aangeboden momenten |
 | 400 | `INVALID_IDEMPOTENCY_KEY` | De `Idempotency-Key` is korter dan 8 of langer dan 200 tekens |
 | 401 | `MISSING_API_KEY` | De header `X-API-Key` ontbreekt |
 | 401 | `INVALID_API_KEY` | De sleutel is onbekend of ingetrokken |
@@ -39,6 +40,9 @@ Een fout heeft altijd dezelfde vorm. Reageer in je software op `code`; `error` i
 | 403 | `HELD_FOR_PAYMENT` | Het dossier of label wacht op betaling |
 | 404 | `NOT_FOUND` | Onbekend, of niet van de relatie van deze sleutel |
 | 404 | `RELATION_NOT_FOUND` | De `relationId` is geen relatie van dit kantoor |
+| 409 | `SLOT_TAKEN` | Het moment is intussen vergeven. Vraag het bezoek opnieuw op |
+| 409 | `VISIT_CHANGED` | Het bezoek is intussen verzet of afgezegd |
+| 422 | `NOT_ALLOWED` | Dit kan nu niet: het bezoek is vandaag of al geweest, of het kantoor kiest het moment |
 | 429 | `RATE_LIMIT_EXCEEDED` | Te veel aanroepen deze minuut |
 | 500 | `INTERNAL_ERROR` | Er ging bij ons iets mis. Probeer het later opnieuw |
 
