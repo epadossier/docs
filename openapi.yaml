@@ -18,6 +18,10 @@ tags:
     description: Een aanvraag insturen en de eigen aanvragen lezen.
   - name: Dossiers
     description: Een dossier lezen, bestanden downloaden en documenten uploaden.
+  - name: Bezoek
+    description: >
+      Het bezoek aan een adres: het moment lezen, een moment kiezen of
+      verzetten, het afzeggen of om een ander moment vragen.
 paths:
   /projects:
     post:
@@ -338,6 +342,148 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /addresses/{addressId}/visit:
+    get:
+      tags: [Bezoek]
+      operationId: getVisit
+      summary: Het bezoek opvragen
+      description: >
+        Het bezoek aan een adres van een van je aanvragen: het geplande
+        moment en wat je ermee kunt (`canBook`, `canCancel`,
+        `canRequestChange`), met de momenten die je kunt kiezen.
+      parameters:
+        - $ref: "#/components/parameters/AddressId"
+      responses:
+        "200":
+          description: Het bezoek.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisitResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /addresses/{addressId}/visit/book:
+    post:
+      tags: [Bezoek]
+      operationId: bookVisit
+      summary: Een moment kiezen of verzetten
+      description: >
+        Kies een van de `moments` met zijn `id`: het eerste moment, of een
+        ander moment voor een gepland bezoek. Kan alleen als `canBook` waar
+        is. Het moment wordt opnieuw gecontroleerd: is het intussen vergeven,
+        dan krijg je `409` met `SLOT_TAKEN`.
+      parameters:
+        - $ref: "#/components/parameters/AddressId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookVisitRequest"
+      responses:
+        "200":
+          description: Het bezoek zoals het daarna staat.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisitResponse"
+        "400":
+          $ref: "#/components/responses/VisitBadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VisitConflict"
+        "422":
+          $ref: "#/components/responses/VisitNotAllowed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /addresses/{addressId}/visit/cancel:
+    post:
+      tags: [Bezoek]
+      operationId: cancelVisit
+      summary: Het bezoek afzeggen
+      description: >
+        Zeg het geplande bezoek af, tot en met de dag ervoor (`canCancel`).
+        Het adres moet daarna weer gepland worden en het kantoor krijgt een
+        melding. Stuur het moment mee dat je zag: is het bezoek intussen
+        verzet, dan krijg je `409` met `VISIT_CHANGED`.
+      parameters:
+        - $ref: "#/components/parameters/AddressId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelVisitRequest"
+      responses:
+        "200":
+          description: Het bezoek zoals het daarna staat.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisitResponse"
+        "400":
+          $ref: "#/components/responses/VisitBadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VisitConflict"
+        "422":
+          $ref: "#/components/responses/VisitNotAllowed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /addresses/{addressId}/visit/change-request:
+    post:
+      tags: [Bezoek]
+      operationId: requestVisitChange
+      summary: Om een ander moment vragen
+      description: >
+        Vraag om een ander moment als het kantoor het bezoek plant
+        (`canRequestChange`). Het bezoek blijft staan tot het kantoor het
+        verzet; het kantoor krijgt een melding met je toelichting.
+      parameters:
+        - $ref: "#/components/parameters/AddressId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeRequestBody"
+      responses:
+        "200":
+          description: Het bezoek zoals het daarna staat.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisitResponse"
+        "400":
+          $ref: "#/components/responses/VisitBadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VisitConflict"
+        "422":
+          $ref: "#/components/responses/VisitNotAllowed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 components:
   securitySchemes:
     apiKey:
@@ -351,6 +497,13 @@ components:
       in: path
       required: true
       description: De `id` van de aanvraag.
+      schema:
+        type: string
+    AddressId:
+      name: addressId
+      in: path
+      required: true
+      description: De `id` van een adres in een aanvraag (`GET /projects/{projectId}`).
       schema:
         type: string
     DossierId:
@@ -412,6 +565,31 @@ components:
             $ref: "#/components/schemas/Error"
     NotFound:
       description: Onbekend, of niet van de relatie van deze sleutel (`NOT_FOUND`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    VisitBadRequest:
+      description: >
+        De aanvraag klopt niet (`VALIDATION_ERROR`), of het gekozen moment is
+        niet een van de aangeboden momenten (`INVALID_MOMENT`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    VisitConflict:
+      description: >
+        Het moment is intussen vergeven (`SLOT_TAKEN`), of het bezoek is
+        intussen verzet of afgezegd (`VISIT_CHANGED`). Vraag het bezoek
+        opnieuw op.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    VisitNotAllowed:
+      description: >
+        Dit kan nu niet (`NOT_ALLOWED`): het bezoek is vandaag of al geweest,
+        of het kantoor kiest het moment.
       content:
         application/json:
           schema:
@@ -862,3 +1040,125 @@ components:
               path:
                 type: string
                 examples: [Uploads opdrachtgever/Plattegronden/plattegrond.pdf]
+    PlannedVisit:
+      type: object
+      required: [date, time, durationMinutes, confirmed]
+      properties:
+        date:
+          type: string
+          format: date
+          examples: ["2026-12-08"]
+        time:
+          type: [string, "null"]
+          description: Het begin, `HH:mm`, Nederlandse tijd. Leeg als alleen de dag vaststaat.
+          examples: ["10:00"]
+        durationMinutes:
+          type: [integer, "null"]
+          examples: [60]
+        confirmed:
+          type: boolean
+          description: Of het moment al bevestigd is.
+    VisitMoment:
+      type: object
+      required: [id, date, startTime, endTime]
+      properties:
+        id:
+          type: string
+          description: Stuur deze mee als `momentId` om dit moment te kiezen.
+          examples: ["2026-12-09|09:30|usr_123"]
+        date:
+          type: string
+          format: date
+          examples: ["2026-12-09"]
+        startTime:
+          type: string
+          examples: ["09:30"]
+        endTime:
+          type: string
+          examples: ["10:30"]
+    AddressVisit:
+      type: object
+      required:
+        [planned, closed, canBook, canCancel, canRequestChange, pickStyle, moments, deadline]
+      properties:
+        planned:
+          description: Het geplande moment, of leeg als het nog niet gepland is.
+          oneOf:
+            - $ref: "#/components/schemas/PlannedVisit"
+            - type: "null"
+        closed:
+          type: boolean
+          description: Het bezoek is geweest, het werk is klaar of gaat niet door.
+        canBook:
+          type: boolean
+          description: Je kiest het moment zelf, uit `moments`.
+        canCancel:
+          type: boolean
+          description: Je kunt het geplande bezoek afzeggen.
+        canRequestChange:
+          type: boolean
+          description: Het kantoor plant het bezoek; je kunt om een ander moment vragen.
+        pickStyle:
+          type: string
+          enum: [suggestions, free]
+          description: >
+            `suggestions`: een korte lijst momenten die het best in de planning
+            passen. `free`: elk vrij half uur.
+        moments:
+          type: array
+          description: De momenten die je kunt kiezen. Leeg als `canBook` onwaar is.
+          items:
+            $ref: "#/components/schemas/VisitMoment"
+        deadline:
+          type: [string, "null"]
+          format: date
+          description: De dag waarvoor het bezoek bij voorkeur valt, als die nog komt.
+    VisitResponse:
+      type: object
+      required: [visit]
+      properties:
+        visit:
+          $ref: "#/components/schemas/AddressVisit"
+    BookVisitRequest:
+      type: object
+      required: [momentId]
+      properties:
+        momentId:
+          type: string
+          description: De `id` van een van de `moments`.
+          examples: ["2026-12-09|09:30|usr_123"]
+    CancelVisitRequest:
+      type: object
+      required: [date, time]
+      properties:
+        date:
+          type: string
+          format: date
+          description: De dag van het geplande bezoek, zoals je hem zag.
+          examples: ["2026-12-08"]
+        time:
+          type: [string, "null"]
+          description: De tijd van het geplande bezoek, zoals je hem zag.
+          examples: ["10:00"]
+        reason:
+          type: string
+          maxLength: 500
+          description: Waarom je afzegt. Niet verplicht.
+    ChangeRequestBody:
+      type: object
+      required: [date, time]
+      properties:
+        date:
+          type: string
+          format: date
+          description: De dag van het geplande bezoek, zoals je hem zag.
+          examples: ["2026-12-08"]
+        time:
+          type: [string, "null"]
+          description: De tijd van het geplande bezoek, zoals je hem zag.
+          examples: ["10:00"]
+        note:
+          type: string
+          maxLength: 500
+          description: Wanneer het beter uitkomt, of een andere toelichting. Niet verplicht.
+          examples: ["Liever in de middag"]

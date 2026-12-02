@@ -1,0 +1,96 @@
+---
+title: "Het bezoek plannen"
+description: "Het moment van het bezoek lezen, kiezen, verzetten of afzeggen."
+---
+
+Voor elk adres van een aanvraag komt een adviseur langs. Met deze aanroepen doe je wat de contactpersoon ook via de planlink in de mail kan: het moment bekijken, zelf een moment kiezen of verzetten, het bezoek afzeggen of om een ander moment vragen. De afspraken van het kantoor bepalen wat jij mag: soms kies je zelf, soms plant het kantoor.
+
+Gebruik de `id` van een adres uit [`GET /projects/{projectId}`](/aanvragen-volgen#een-aanvraag).
+
+## Het bezoek opvragen
+
+```bash
+curl "https://test.epadossier.nl/api/v1/addresses/550e8400-e29b-41d4-a716-446655440010/visit" \
+  -H "X-API-Key: epa_jouw_sleutel"
+```
+
+```json
+{
+  "visit": {
+    "planned": {
+      "date": "2026-12-08",
+      "time": "10:00",
+      "durationMinutes": 60,
+      "confirmed": true
+    },
+    "closed": false,
+    "canBook": true,
+    "canCancel": true,
+    "canRequestChange": false,
+    "pickStyle": "suggestions",
+    "moments": [
+      {
+        "id": "2026-12-09|09:30|usr_123",
+        "date": "2026-12-09",
+        "startTime": "09:30",
+        "endTime": "10:30"
+      }
+    ],
+    "deadline": "2026-12-18"
+  }
+}
+```
+
+| Veld | Wat |
+| --- | --- |
+| `planned` | Het geplande moment, of `null` als het nog niet gepland is |
+| `canBook` | Je kiest het moment zelf, uit `moments` |
+| `canCancel` | Je kunt het geplande bezoek afzeggen |
+| `canRequestChange` | Het kantoor plant het bezoek; je kunt om een ander moment vragen |
+| `pickStyle` | `suggestions`: een korte lijst momenten die het best in de planning passen. `free`: elk vrij half uur |
+| `deadline` | De dag waarvoor het bezoek bij voorkeur valt, als die nog komt |
+
+Op de dag van het bezoek zelf kan er via de API niets meer veranderen. Bel dan het kantoor.
+
+## Een moment kiezen of verzetten
+
+Kan alleen als `canBook` waar is. Stuur de `id` van een van de `moments` mee. Is het bezoek al gepland, dan verzet je het naar dit moment.
+
+```bash
+curl -X POST "https://test.epadossier.nl/api/v1/addresses/550e8400-e29b-41d4-a716-446655440010/visit/book" \
+  -H "X-API-Key: epa_jouw_sleutel" \
+  -H "Content-Type: application/json" \
+  -d '{ "momentId": "2026-12-09|09:30|usr_123" }'
+```
+
+Het moment wordt bij het boeken opnieuw gecontroleerd. Heeft iemand het intussen genomen, dan krijg je `409` met `SLOT_TAKEN`: vraag het bezoek opnieuw op en kies een ander moment.
+
+## Afzeggen
+
+Kan tot en met de dag voor het bezoek (`canCancel`). Stuur het moment mee dat je zag, en eventueel een reden.
+
+```bash
+curl -X POST "https://test.epadossier.nl/api/v1/addresses/550e8400-e29b-41d4-a716-446655440010/visit/cancel" \
+  -H "X-API-Key: epa_jouw_sleutel" \
+  -H "Content-Type: application/json" \
+  -d '{ "date": "2026-12-08", "time": "10:00", "reason": "De bewoner is die week weg" }'
+```
+
+Het adres moet daarna weer gepland worden en het kantoor krijgt een melding. Mag je zelf kiezen (`canBook`), dan kun je meteen een nieuw moment boeken.
+
+## Om een ander moment vragen
+
+Plant het kantoor het bezoek (`canRequestChange`), dan vraag je om een ander moment. Het bezoek blijft staan tot het kantoor het verzet; het kantoor krijgt een melding met je toelichting.
+
+```bash
+curl -X POST "https://test.epadossier.nl/api/v1/addresses/550e8400-e29b-41d4-a716-446655440010/visit/change-request" \
+  -H "X-API-Key: epa_jouw_sleutel" \
+  -H "Content-Type: application/json" \
+  -d '{ "date": "2026-12-08", "time": "10:00", "note": "Liever in de middag" }'
+```
+
+## Het moment dat je zag
+
+Bij afzeggen en een ander moment vragen stuur je `date` en `time` mee van het geplande bezoek zoals jij het zag. Is het bezoek intussen verzet, dan krijg je `409` met `VISIT_CHANGED` en verandert er niets. Zo zeg je nooit per ongeluk een bezoek af dat het kantoor net naar een ander moment zette.
+
+Elke aanroep geeft het bezoek terug zoals het daarna staat. De foutcodes staan bij [Fouten en limieten](/fouten-en-limieten).
