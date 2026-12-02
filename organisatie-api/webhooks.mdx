@@ -1,0 +1,126 @@
+---
+title: "Webhooks"
+description: "Je systeem hoort direct wanneer er iets gebeurt, met een ondertekend bericht."
+---
+
+Een webhook is een adres van je eigen systeem. Gebeurt er iets in EPAdossier, dan sturen we er een `POST` naartoe. Zo hoef je niet steeds te vragen of er iets veranderd is.
+
+## Instellen
+
+Een eigenaar of beheerder maakt een webhook bij **Instellingen**, **Organisatie-API**, **Webhooks**:
+
+- Een webhook hoort bij een **organisatiesleutel**. Je krijgt alleen berichten over onderdelen die die sleutel mag lezen.
+- Het adres is `https`.
+- Je kiest de gebeurtenissen.
+- Na het aanmaken zie je **één keer** het geheim (`whsec_...`) waarmee je de berichten controleert. Met **Geheim vernieuwen** maak je een nieuw; het oude werkt dan meteen niet meer.
+- Met **Testbericht sturen** krijg je direct een bericht van het soort `webhook.test`.
+
+## Gebeurtenissen
+
+| Gebeurtenis | Wanneer | `data` |
+| --- | --- | --- |
+| `project.created` | Een project is aangemaakt, op welke manier ook | `projectId` |
+| `project.updated` | Een project is gewijzigd, ook zijn status of archief | `projectId` |
+| `dossier.status_changed` | De status van een dossier veranderde | `dossierId`, `projectId`, `status`, `previousStatus` |
+| `file.uploaded` | Er kwam een bestand in een dossier, ook van de klant | `fileId`, `dossierId`, `uploadedByCustomer` |
+| `visit.planned` | Een bezoek is gepland | `visitId`, `projectId`, `dossierAddressIds`, `dossierIds` |
+| `visit.moved` | Een bezoek is verplaatst | idem |
+| `visit.cancelled` | Een bezoek is uit de planning gehaald en wacht op een nieuw moment | idem |
+
+Gebeurtenissen komen van overal: het scherm, de API, het klantportaal, Bessy en de automatiseringen.
+
+## Het bericht
+
+Een bericht bevat alleen ids. Lees de details met je sleutel, dan zie je altijd de actuele stand en nooit meer dan de sleutel mag.
+
+```json
+{
+  "id": "evt_9b2f...",
+  "type": "dossier.status_changed",
+  "createdAt": "2026-12-03T10:12:44.120Z",
+  "organizationId": "{organizationId}",
+  "data": {
+    "dossierId": "{dossierId}",
+    "projectId": "{projectId}",
+    "status": "registered",
+    "previousStatus": "dossier_complete"
+  }
+}
+```
+
+Met elk bericht komen deze headers mee:
+
+| Header | Inhoud |
+| --- | --- |
+| `X-EPAdossier-Event` | Het soort gebeurtenis |
+| `X-EPAdossier-Delivery` | Het nummer van deze aflevering |
+| `X-EPAdossier-Signature` | `t=<unix-tijd>,v1=<handtekening>` |
+
+## De handtekening controleren
+
+De handtekening is een HMAC-SHA256 van `<t>.<de ruwe body>`, met het hele geheim als sleutel, in hex. Controleer hem altijd, en weiger berichten die ouder zijn dan 5 minuten.
+
+<CodeGroup>
+
+```javascript Node.js
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+export function isFromEpadossier(secret, rawBody, header) {
+  const parts = Object.fromEntries(
+    header.split(",").map((part) => part.trim().split("=", 2)),
+  );
+  const t = Number(parts.t);
+  if (!t || Math.abs(Date.now() / 1000 - t) > 300) return false;
+  const expected = createHmac("sha256", secret)
+    .update(`${t}.${rawBody}`)
+    .digest();
+  const given = Buffer.from(parts.v1 ?? "", "hex");
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+```
+
+```python Python
+import hashlib, hmac, time
+
+def is_from_epadossier(secret: str, raw_body: bytes, header: str) -> bool:
+    parts = dict(part.strip().split("=", 1) for part in header.split(","))
+    t = int(parts.get("t", "0"))
+    if abs(time.time() - t) > 300:
+        return False
+    expected = hmac.new(secret.encode(), f"{t}.".encode() + raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, parts.get("v1", ""))
+```
+
+```php PHP
+function isFromEpadossier(string $secret, string $rawBody, string $header): bool {
+    $parts = [];
+    foreach (explode(',', $header) as $part) {
+        [$name, $value] = array_map('trim', explode('=', $part, 2));
+        $parts[$name] = $value;
+    }
+    $t = (int) ($parts['t'] ?? 0);
+    if (abs(time() - $t) > 300) {
+        return false;
+    }
+    $expected = hash_hmac('sha256', $t . '.' . $rawBody, $secret);
+    return hash_equals($expected, $parts['v1'] ?? '');
+}
+```
+
+</CodeGroup>
+
+Gebruik de **ruwe** body zoals hij binnenkwam, niet een opnieuw geschreven JSON.
+
+## Antwoorden en opnieuw proberen
+
+- Antwoord binnen 10 seconden met een `2xx`. Doe zwaar werk daarna, bijvoorbeeld in een wachtrij.
+- Lukt een aflevering niet, dan proberen we het opnieuw na 1 minuut, 5 minuten, 30 minuten, 2 uur, 6 uur, 12 uur en daarna elke dag, tot 3 dagen na de gebeurtenis.
+- Doorverwijzingen volgen we niet.
+- Hetzelfde bericht kan een enkele keer twee keer komen. Gebruik `id` om dubbele berichten over te slaan.
+- De volgorde is niet gegarandeerd. Lees bij twijfel de actuele stand met je sleutel.
+
+Bij **Instellingen**, **Organisatie-API** zie je per webhook de laatste berichten, en kun je een mislukt bericht opnieuw sturen.
+
+## Wanneer berichten stoppen
+
+Er gaan geen berichten meer als de webhook uit staat, de sleutel is ingetrokken, of de houder van de sleutel geen eigenaar of beheerder meer is.

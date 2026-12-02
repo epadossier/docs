@@ -1,59 +1,64 @@
 ---
-title: "Introductie"
-description: "De API voor klanten en samenwerkingspartners van een kantoor dat met EPAdossier werkt."
+title: "Organisatie-API"
+sidebarTitle: "Introductie"
+description: "Voor kantoren die zelf met EPAdossier werken: laat je eigen systemen en tools in EPAdossier werken."
 ---
 
-<Warning>
-  **Dit is de API aan de kant van de klant.** Hij is voor klanten en samenwerkingspartners van een energielabelkantoor dat met EPAdossier werkt, zoals een makelaar, een woningcorporatie of een installateur die aanvragen doorstuurt.
+## Welke API heb je nodig?
 
-  Het is **geen** API voor kantoren die EPAdossier zelf gebruiken: je beheert er niet je eigen dossiers, planning, adviseurs of facturen mee. Je werkt altijd namens één klant of partner, met een sleutel die het kantoor voor je maakt.
-</Warning>
+EPAdossier heeft twee API's. Bovenaan de pagina wissel je tussen de tabbladen **Organisatie-API** en **Klant-API**.
 
-Met de Klant-API koppel je je eigen software aan het kantoor dat je energielabels en andere opnames maakt. Je kunt:
+| | **Organisatie-API** | **Klant-API** |
+| --- | --- | --- |
+| Voor | Kantoren die zelf met EPAdossier werken | Klanten en samenwerkingspartners van zo'n kantoor |
+| Je koppelt | Je eigen website, CRM, planning of scripts | Je eigen software aan het kantoor dat je labels maakt |
+| Je kunt | Relaties, projecten, dossiers, bestanden, bezoeken en webhooks | Aanvragen insturen, volgen en het dossier ophalen |
+| De sleutel maak je | Zelf, bij **Instellingen**, **Organisatie-API** of je profiel | Niet zelf: het kantoor maakt hem voor je |
+| Adres | `/api/org/v1` | `/api/v1` |
 
-- **Aanvragen insturen**, met een of meer adressen, de producten en desgewenst het afgesproken bezoek.
-- **Je aanvragen volgen**: per adres zie je of het gepland is, wanneer het bezoek is en of het energielabel klaar is.
-- **Het dossier ophalen**: het energielabel, de opgeleverde producten en de bestanden, los of als ZIP.
-- **Documenten uploaden** in het dossier, zoals een plattegrond of foto's.
+Werk je voor een klant of samenwerkingspartner van een kantoor? Ga dan naar de [Klant-API](/klant-api). De rest van deze pagina gaat over de Organisatie-API.
+
+## Wat je ermee doet
+
+Je laat er je eigen systemen in EPAdossier werken: een formulier op je website, je CRM, een planningstool of een script van een adviseur. Via code doe je wat je team op het scherm doet:
+
+- **Relaties** zoeken, aanmaken en bijwerken.
+- **Projecten** aanmaken met adressen en producten, bijvoorbeeld vanuit een formulier op je website, en ze volgen.
+- **Dossiers** lezen, adviseurs en producten instellen, en een dossier afronden, heropenen of annuleren.
+- **Dossierbestanden** downloaden, los of als ZIP, en uploaden, ook grote bestanden.
+- **Bezoeken** plannen, verplaatsen en uit de planning halen, en vrije momenten opvragen.
+- **Webhooks**: je systeem hoort direct wanneer er iets gebeurt, zonder steeds te vragen.
 
 <CardGroup cols={2}>
-  <Card title="Een sleutel krijgen" icon="key" href="/sleutel">
-    Het kantoor maakt de sleutel voor je aan.
+  <Card title="Sleutels en rechten" icon="key" href="/organisatie-api/sleutels">
+    Organisatiesleutels en persoonlijke sleutels, en wat ze mogen.
   </Card>
-  <Card title="Je eerste aanvraag" icon="send" href="/aanvraag-insturen">
-    Een aanvraag kan met alleen een postcode en huisnummer.
+  <Card title="Een project aanmaken" icon="folder-plus" href="/organisatie-api/projecten-aanmaken">
+    Van een websiteformulier naar een project in EPAdossier.
   </Card>
-  <Card title="Het dossier ophalen" icon="folder-open" href="/dossier-ophalen">
-    Labels, opgeleverde producten en bestanden downloaden.
+  <Card title="Bestanden" icon="file-up" href="/organisatie-api/bestanden">
+    Downloaden en uploaden in twee stappen.
   </Card>
-  <Card title="Fouten en limieten" icon="triangle-alert" href="/fouten-en-limieten">
-    De foutcodes en hoeveel aanroepen per minuut mogen.
+  <Card title="Webhooks" icon="webhook" href="/organisatie-api/webhooks">
+    Ondertekende berichten bij elke wijziging.
   </Card>
 </CardGroup>
 
-## Voor wie is de API
+## Hetzelfde als op het scherm
 
-De API is voor de **relaties** van een kantoor: klanten en samenwerkingspartners. Het kantoor zelf werkt in EPAdossier en maakt daar de sleutels voor zijn relaties.
+Elke aanroep gaat door dezelfde code als de schermen van EPAdossier. Daardoor gelden dezelfde regels:
 
-Een sleutel hoort altijd bij een relatie van het kantoor. Dat bepaalt wat je ziet en wat je moet meesturen.
-
-| De sleutel is van | Je ziet | Bij een aanvraag |
-| --- | --- | --- |
-| Een **klant** | De eigen aanvragen | Hoef je de klant niet mee te sturen: het zijn altijd je eigen gegevens |
-| Een **samenwerkingspartner** | De eigen aanvragen en de aanvragen die via jou binnenkwamen | Stuur je de klant mee als je voor een ander bestelt |
-
-Meer hierover staat bij [Aanvraag insturen](/aanvraag-insturen#wie-is-de-klant).
-
-## Wat de API niet doet
-
-De API volgt het werk, niet het geld. Je ziet geen prijzen, offertes of facturen. Die krijgt de klant zoals het kantoor dat heeft afgesproken, per mail of in het klantportaal.
+- **Rechten:** een sleutel kan nooit meer dan de persoon die ervoor instaat. Een adviseur zonder "alles zien" ziet via zijn sleutel ook alleen zijn eigen werk.
+- **Afspraken:** prijzen, deadlines en wat er gepland wordt volgen de afspraken met de klant, net als in de app.
+- **Mails:** een bevestiging van een bezoek gaat op dezelfde manier naar de klant als vanuit de planning.
+- **Logboek:** elke wijziging staat in het logboek van je organisatie, met de naam van de sleutel.
 
 ## Basis-URL
 
 ```text
-https://test.epadossier.nl/api/v1
+https://epadossier.nl/api/org/v1
 ```
 
-Dit is voorlopig de testomgeving. Zie [Omgevingen](/omgevingen).
+Voor proberen zonder je echte gegevens te raken is er de testomgeving: `https://test.epadossier.nl/api/org/v1`, met een sleutel die je daar maakt.
 
-Alle endpoints, met een knop om ze direct te proberen, staan onder het tabblad **API-referentie**.
+Alle endpoints, met een knop om ze direct te proberen, staan onder **API-referentie** in dit tabblad.

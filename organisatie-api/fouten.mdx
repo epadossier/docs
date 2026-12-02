@@ -1,0 +1,53 @@
+---
+title: "Fouten"
+description: "De vorm van een fout en de codes waar je op kunt reageren."
+---
+
+## Een fout
+
+Een fout heeft altijd dezelfde vorm. Reageer in je software op `code`. `message` is een uitleg in het Nederlands en het Engels die je aan een gebruiker kunt laten zien.
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": {
+      "nl": "Het verzoek klopt niet.",
+      "en": "The request is not valid."
+    },
+    "details": [
+      { "path": "addresses.0.postalCode", "message": "Invalid" }
+    ],
+    "requestId": "req_..."
+  }
+}
+```
+
+## Algemene codes
+
+Deze codes kan elk endpoint geven.
+
+| Status | Code | Betekenis |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | Een veld klopt niet. `details` zegt welk |
+| 400 | `INVALID_JSON` | De body is geen geldige JSON |
+| 400 | `INVALID_INPUT` | De gegevens kloppen, maar niet samen, bijvoorbeeld een adviseur die geen lid is |
+| 401 | `MISSING_API_KEY` | Er zat geen sleutel in het verzoek |
+| 401 | `INVALID_API_KEY` | De sleutel bestaat niet of is ingetrokken |
+| 403 | `CUSTOMER_KEY` | Een sleutel van de Klant-API. Die werkt op `/api/v1` |
+| 403 | `KEY_HOLDER_INACTIVE` | De houder van de sleutel is weg, of geen beheerder meer. Een beheerder kan de sleutel overdragen |
+| 403 | `MISSING_SCOPE` | De sleutel mist het recht voor dit endpoint |
+| 403 | `FORBIDDEN` | De rol van de houder staat dit niet toe |
+| 404 | `NOT_FOUND` | Bestaat niet, of de sleutel mag het niet zien |
+| 409 | `CONFLICT` | Het botst met de huidige gegevens, bijvoorbeeld iets dat intussen veranderde |
+| 409 | `IDEMPOTENCY_IN_PROGRESS` | Een verzoek met deze `Idempotency-Key` loopt nog |
+| 422 | `BUSINESS_RULE` | Kan niet in de huidige stand, bijvoorbeeld een dossier dat al geregistreerd is |
+| 422 | `IDEMPOTENCY_KEY_REUSED` | Dezelfde `Idempotency-Key` voor een ander verzoek |
+| 429 | `RATE_LIMIT_EXCEEDED` | Te veel aanroepen. Wacht `Retry-After` seconden |
+| 500 | `INTERNAL_ERROR` | Er ging iets mis aan onze kant. Noem `requestId` als je hulp vraagt |
+
+Een endpoint kan daarnaast eigen codes hebben, zoals `CUSTOMER_NOT_FOUND` of `VISIT_NOT_PLANNED`. Die staan bij het endpoint in de API-referentie.
+
+## Iets dat je niet mag zien
+
+Bestaat een project, maar mag de sleutel het niet zien (een ander z'n project voor een adviseurssleutel, of een andere organisatie), dan krijg je `404`, niet `403`. Zo verraadt de API niet wat er bestaat.

@@ -1,0 +1,73 @@
+---
+title: "Verzoeken en antwoorden"
+description: "Data, lijsten, een verzoek veilig herhalen en hoeveel aanroepen per minuut mogen."
+---
+
+## JSON
+
+Stuur een body als JSON met `Content-Type: application/json`. Antwoorden zijn ook JSON. Veldnamen zijn Engels in camelCase, zoals `postalCode` en `houseNumber`.
+
+Statussen en soorten komen terug als vaste codes, zoals `in_progress` of `planned`, nooit als zin. Zo kun je er in je code op reageren.
+
+## Data en tijden
+
+| Soort | Vorm | Voorbeeld |
+| --- | --- | --- |
+| Moment | ISO 8601 in UTC | `2026-12-03T08:30:00.000Z` |
+| Datum | `YYYY-MM-DD`, Nederlandse kalender | `2026-12-03` |
+| Tijd | `HH:mm`, Nederlandse klok | `09:30` |
+
+Een bezoek op 3 december om 09:30 heeft `date: "2026-12-03"` en `startTime: "09:30"`, en daarnaast `startsAt: "2026-12-03T08:30:00.000Z"`. Bij de overgang naar zomer- of wintertijd klopt `startsAt` altijd; reken daarom met `startsAt` en `endsAt` als je naar een andere tijdzone omzet.
+
+## Lijsten
+
+Lijsten hebben altijd deze vorm:
+
+```json
+{
+  "data": [ ... ],
+  "pagination": { "page": 1, "limit": 25, "total": 132, "hasMore": true }
+}
+```
+
+Met `page` en `limit` (maximaal 100) blader je verder. Gearchiveerde relaties, projecten en dossiers zie je standaard niet; vraag ze op met `archive=archived` of `archive=all`.
+
+Wil je bijhouden wat er veranderd is, gebruik dan `updatedSince` bij projecten, of beter: [webhooks](/organisatie-api/webhooks).
+
+## Een verzoek veilig herhalen
+
+Netwerken haperen. Stuur bij elke `POST` een eigen `Idempotency-Key` mee, bijvoorbeeld een UUID:
+
+```bash
+curl -X POST https://epadossier.nl/api/org/v1/projects \
+  -H "X-API-Key: epo_..." \
+  -H "Idempotency-Key: 7d6f2c1e-4b5a-4c3e-9a8b-0f1e2d3c4b5a" \
+  -H "Content-Type: application/json" \
+  -d '{ ... }'
+```
+
+Stuur je hetzelfde verzoek nog eens met dezelfde sleutel, dan wordt het niet opnieuw uitgevoerd. Je krijgt het eerste antwoord terug, met de header `Idempotent-Replayed: true`. Een `Idempotency-Key` geldt een dag.
+
+| Code | Wanneer |
+| --- | --- |
+| `IDEMPOTENCY_IN_PROGRESS` (409) | Het eerste verzoek loopt nog. Probeer het zo opnieuw |
+| `IDEMPOTENCY_KEY_REUSED` (422) | Dezelfde key, maar een ander verzoek |
+| `INVALID_IDEMPOTENCY_KEY` (400) | De key is korter dan 8 of langer dan 200 tekens |
+
+Ging het eerste verzoek mis aan onze kant (een 5xx), dan kun je het met dezelfde key gewoon opnieuw sturen.
+
+## Limieten
+
+Per sleutel mogen 300 aanroepen per minuut. Elk antwoord vertelt hoeveel er nog over zijn:
+
+| Header | Betekenis |
+| --- | --- |
+| `X-RateLimit-Limit` | Aanroepen per minuut |
+| `X-RateLimit-Remaining` | Nog over in deze minuut |
+| `X-RateLimit-Reset` | Wanneer de teller weer op nul staat |
+
+Ga je erover, dan krijg je `429` met `Retry-After` in seconden.
+
+## Hulp vragen
+
+Elk antwoord heeft een header `X-Request-Id`, en een fout heeft hetzelfde nummer in `error.requestId`. Noem dat nummer als je ons om hulp vraagt.

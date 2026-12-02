@@ -1,0 +1,68 @@
+---
+title: "Sleutels en rechten"
+description: "Organisatiesleutels en persoonlijke sleutels: wie ze maakt, wat ze mogen en hoe je ze intrekt."
+---
+
+Elke aanroep stuurt een sleutel mee, in de header `X-API-Key`:
+
+```bash
+curl https://epadossier.nl/api/org/v1/me \
+  -H "X-API-Key: epo_..."
+```
+
+`Authorization: Bearer epo_...` werkt ook. Sleutels van de Organisatie-API beginnen met `epo_`. Een sleutel van de Klant-API (`epa_`) werkt hier niet.
+
+## Twee soorten sleutels
+
+Een sleutel werkt altijd **als een persoon** uit je organisatie: de houder. Wat de sleutel doet, gebeurt met de rechten van de houder, beperkt tot de rechten die je de sleutel geeft.
+
+| | Organisatiesleutel | Persoonlijke sleutel |
+| --- | --- | --- |
+| Voor | Systemen: een websiteformulier, je CRM, een koppeling | De eigen scripts en tools van een teamlid |
+| Wie maakt hem | Een eigenaar of beheerder, bij **Instellingen**, **Organisatie-API** | Elk teamlid zelf, bij **Instellingen**, **API-sleutels** in het profiel |
+| Houder | De eigenaar of beheerder die ervoor instaat | Het teamlid zelf |
+| Ziet | De hele organisatie, binnen de gekozen rechten | Wat het teamlid ziet: een adviseur alleen het eigen werk |
+| Webhooks | Ja | Nee |
+| Stopt als | De houder geen eigenaar of beheerder meer is, of weggaat | Het teamlid de organisatie verlaat |
+
+Een organisatiesleutel van een houder die weggaat, werkt niet meer tot een beheerder hem **overdraagt** aan een andere eigenaar of beheerder. De sleutel zelf blijft dan gelijk, je hoeft niets in je systeem te veranderen.
+
+## Rechten
+
+Per onderdeel kies je wat de sleutel mag. Schrijven is inclusief lezen.
+
+| Onderdeel | Lezen | Schrijven |
+| --- | --- | --- |
+| Relaties | `relations:read` | `relations:write`: aanmaken, bijwerken, archiveren |
+| Projecten en producten | `projects:read` | `projects:write`: aanmaken, adressen toevoegen, bijwerken, annuleren, archiveren |
+| Dossiers | `dossiers:read` | `dossiers:write`: adviseurs, producten, afronden, heropenen, annuleren |
+| Dossierbestanden | `files:read` | `files:write`: uploaden, mappen, verplaatsen, zichtbaarheid, verwijderen |
+| Bezoeken | `visits:read` | `visits:write`: plannen, verplaatsen, uit de planning halen |
+
+Een recht geeft nooit meer dan de rol van de houder. Mag een adviseur geen relaties archiveren, dan kan zijn sleutel dat ook niet, ook niet met `relations:write`. Je krijgt dan `403` met code `FORBIDDEN`.
+
+Mist de sleutel het recht voor een endpoint, dan krijg je `403` met code `MISSING_SCOPE`.
+
+## Wie ben ik
+
+`GET /me` zegt welke sleutel je gebruikt, met welke rechten, van wie en in welke organisatie. Handig om een nieuwe koppeling te testen.
+
+```json
+{
+  "key": {
+    "id": "oak_3f1c...",
+    "name": "Websiteformulier",
+    "kind": "organization",
+    "scopes": ["projects:read", "projects:write", "relations:read", "relations:write"]
+  },
+  "holder": { "id": "{userId}", "name": "Sanne de Vries", "email": "sanne@voorbeeld.nl", "roles": ["admin"] },
+  "organization": { "id": "{organizationId}", "name": "Energielabel Voorbeeld" }
+}
+```
+
+## Veilig bewaren
+
+- Je ziet een sleutel **één keer**, bij het aanmaken. EPAdossier bewaart alleen een controlecode, dus kwijt is kwijt: maak dan een nieuwe.
+- Zet de sleutel op de server, nooit in de browser of een app die je uitdeelt.
+- Geef een sleutel alleen de rechten die het systeem nodig heeft. Een websiteformulier heeft genoeg aan `relations:write` en `projects:write`.
+- Lekt een sleutel uit, trek hem dan meteen in. Systemen met die sleutel worden direct geweigerd.

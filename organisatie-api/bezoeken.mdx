@@ -1,0 +1,60 @@
+---
+title: "Bezoeken"
+description: "Bezoeken lijsten, plannen, verplaatsen en uit de planning halen."
+---
+
+Een bezoek hoort bij een adres van een project. Dat adres heet in de API `dossierAddressId`: de `id` van een adres in `GET /projects/{projectId}` of `GET /dossiers/{dossierId}`.
+
+## Lijsten
+
+```bash
+curl "https://epadossier.nl/api/org/v1/visits?from=2026-12-01&to=2026-12-31&advisorId={userId}" \
+  -H "X-API-Key: epo_..."
+```
+
+Zonder `from` en `to` krijg je de komende 30 dagen. Een periode is hoogstens 366 dagen. Een adviseurssleutel ziet alleen zijn eigen bezoeken, zoals in zijn agenda.
+
+## Plannen
+
+```bash
+curl -X POST https://epadossier.nl/api/org/v1/visits \
+  -H "X-API-Key: epo_..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "dossierAddressId": "{dossierAddressId}",
+    "date": "2026-12-03",
+    "time": "09:30",
+    "durationMinutes": 60,
+    "advisorId": "{userId}",
+    "notifyCustomer": true
+  }'
+```
+
+- `date` en `time` zijn op de Nederlandse klok.
+- Met `notifyCustomer: true` krijgt de contactpersoon van het adres (anders de klant) een bevestiging met een agenda-uitnodiging, zoals vanuit de planning. `customerNotification` in het antwoord zegt of dat lukte: `sent`, `no_email`, `failed` of `not_requested`.
+- Met `togetherWith` plan je meer adressen van hetzelfde project in één bezoek.
+
+## Vrije momenten
+
+`GET /visits/slots?dossierAddressId=...` geeft de beste voorstellen van de planner, zoals in het plan-venster: tot 8 momenten, beste eerst, met de adviseur en de extra reistijd. Dit vraagt een sleutel die alle dossiers mag zien; een adviseurssleutel krijgt `403`.
+
+## Verplaatsen, uit de planning halen, voortgang
+
+- `POST /visits/{visitId}/move` met een nieuwe `date`, en eventueel `time`, `durationMinutes`, `advisorId` en `notifyCustomer`. Velden die je weglaat, blijven gelijk.
+- `POST /visits/{visitId}/cancel` haalt het bezoek uit de planning: het adres staat weer op "in te plannen", met dezelfde adviseur en duur. Wie al een bevestiging had, krijgt bericht, zoals vanuit de app.
+- `POST /visits/{visitId}/progress` zet de voortgang: `confirmed`, `on_the_way`, `busy`, `visited` of `not_home`.
+- `PUT /visits/{visitId}/attendees` zet wie er nog meegaan.
+
+<Note>
+  Adressen die al in een dossier zitten, verplaatsen per adres, zoals op het planbord. Verplaats je een bezoek met meerdere van zulke adressen, dan wordt het één bezoek per adres. Het antwoord is het bezoek van het eerste adres; de `id` kan dan anders zijn.
+</Note>
+
+## Fouten die je kunt verwachten
+
+| Code | Betekenis |
+| --- | --- |
+| `VISIT_NOT_PLANNED` (409) | Het bezoek staat niet (meer) gepland |
+| `VISIT_CANCELLED` (409) | Het bezoek is afgezegd |
+| `CONFLICT` (409) | Het bezoek is intussen op het scherm verplaatst. Lees het opnieuw |
+| `BUSINESS_RULE` (422) | Bijvoorbeeld een bezoek dat in Bessy gepland wordt |
+| `INVALID_RANGE` (400) | De periode van de lijst klopt niet of is te lang |
