@@ -726,7 +726,7 @@ components:
           type: string
           enum: [apartment, house, room]
           description: >
-            Telt alleen voor een adres dat niet in de BAG staat. Met
+            Telt als de BAG het adres niet kent of geen woningtype noemt. Met
             `apartment` gelden de prijzen voor appartementen.
         detailLabelOverwrite:
           type: boolean
