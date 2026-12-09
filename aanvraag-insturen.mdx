@@ -52,9 +52,13 @@ Voor een bedrijf zet je `isCompany` op `true` en stuur je `companyName` mee, en 
 
 Per adres zijn `postalCode` en `houseNumber` genoeg. Wat je meer weet, mag mee: `addition`, `street`, `place`, `livingArea`, `constructionYear`, `houseType` (`apartment`, `house` of `room`) en `addressBuildingType` (`residential` of `commercial`).
 
+Wat je niet meestuurt, zoekt EPAdossier op in de BAG: de straat, de plaats, de oppervlakte, het bouwjaar en het soort gebouw. Wat je wel meestuurt, gaat voor, bijvoorbeeld een oppervlakte die je zelf hebt gemeten. Alleen het soort gebouw komt uit de BAG als die het kent. Zegt de BAG alleen dat het een woning is, zonder woningtype, dan telt je `houseType: apartment`. Je `addressBuildingType` telt alleen voor een adres dat niet in de BAG staat.
+
 ## Producten
 
-Zonder `products` kiest EPAdossier het energielabel dat bij het adres past. Wil je iets anders, of meer, noem dan de producten per adres, met het `articleNumber` of de `productId`:
+Zonder `products` kiest EPAdossier het energielabel dat bij het adres past: bij het soort gebouw, het bouwjaar en de oppervlakte. Is de oppervlakte ook in de BAG onbekend, dan kiest EPAdossier geen prijs die van de oppervlakte afhangt: geen staffel en geen prijs per m². Het adres krijgt dan een vaste prijs voor elke oppervlakte als het kantoor die heeft, en anders prijs op aanvraag. Voor voorrijkosten geldt hetzelfde.
+
+Wil je iets anders, of meer, noem dan de producten per adres, met het `articleNumber` of de `productId`:
 
 ```json
 {
