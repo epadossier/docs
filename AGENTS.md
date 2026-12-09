@@ -19,7 +19,7 @@ De Mintlify-site met de twee API's van EPAdossier, op https://epadossier.nl/docs
 - Nooit een em dash (het lange streepje). Gebruik een dubbele punt, komma of een nieuwe zin.
 - Veldnamen, codes en paden in `code`. Knoppen en menu's in EPAdossier **vet**.
 - Voorbeelden gebruiken verzonnen maar realistische gegevens (Damrak 1, 1012AB), nooit echte klanten.
-- De Klant-API staat voorlopig op `https://test.epadossier.nl/api/v1`. Komt live erbij, voeg die dan toe aan `servers` in `openapi.yaml` en aan `omgevingen.mdx`. De Organisatie-API noemt live en test.
+- De Klant-API staat op `https://epadossier.nl/api/v1`. Voorbeelden en `servers` in `openapi.yaml` gebruiken dat live adres, niet `test.epadossier.nl`. De Organisatie-API noemt live en test.
 
 ## Uiterlijk
 

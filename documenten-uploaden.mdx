@@ -12,7 +12,7 @@ Je hebt een `dossierId` nodig. Die staat bij het adres van de [aanvraag](/aanvra
     Vraag per bestand een link, met de naam en het type:
 
     ```bash
-    curl -X POST https://test.epadossier.nl/api/v1/dossiers/DOSSIER_ID/uploads \
+    curl -X POST https://epadossier.nl/api/v1/dossiers/DOSSIER_ID/uploads \
       -H "X-API-Key: epa_jouw_sleutel" \
       -H "Content-Type: application/json" \
       -d '{ "name": "plattegrond.pdf", "mimeType": "application/pdf" }'
@@ -43,7 +43,7 @@ Je hebt een `dossierId` nodig. Die staat bij het adres van de [aanvraag](/aanvra
     Meld de geüploade bestanden aan, tot 50 tegelijk:
 
     ```bash
-    curl -X POST https://test.epadossier.nl/api/v1/dossiers/DOSSIER_ID/files \
+    curl -X POST https://epadossier.nl/api/v1/dossiers/DOSSIER_ID/files \
       -H "X-API-Key: epa_jouw_sleutel" \
       -H "Content-Type: application/json" \
       -d '{

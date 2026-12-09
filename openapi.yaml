@@ -9,8 +9,8 @@ info:
     documenten in een dossier zetten. Elke aanroep stuurt de API-sleutel mee
     in de header `X-API-Key`.
 servers:
-  - url: https://test.epadossier.nl/api/v1
-    description: Testomgeving
+  - url: https://epadossier.nl/api/v1
+    description: Live
 security:
   - apiKey: []
 tags:

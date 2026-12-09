@@ -10,7 +10,7 @@ Gebruik de `id` van een adres uit [`GET /projects/{projectId}`](/aanvragen-volge
 ## Het bezoek opvragen
 
 ```bash
-curl "https://test.epadossier.nl/api/v1/addresses/550e8400-e29b-41d4-a716-446655440010/visit" \
+curl "https://epadossier.nl/api/v1/addresses/550e8400-e29b-41d4-a716-446655440010/visit" \
   -H "X-API-Key: epa_jouw_sleutel"
 ```
 
@@ -57,7 +57,7 @@ Op de dag van het bezoek zelf kan er via de API niets meer veranderen. Bel dan h
 Kan alleen als `canBook` waar is. Stuur de `id` van een van de `moments` mee. Is het bezoek al gepland, dan verzet je het naar dit moment.
 
 ```bash
-curl -X POST "https://test.epadossier.nl/api/v1/addresses/550e8400-e29b-41d4-a716-446655440010/visit/book" \
+curl -X POST "https://epadossier.nl/api/v1/addresses/550e8400-e29b-41d4-a716-446655440010/visit/book" \
   -H "X-API-Key: epa_jouw_sleutel" \
   -H "Content-Type: application/json" \
   -d '{ "momentId": "2026-12-09|09:30|usr_123" }'
@@ -70,7 +70,7 @@ Het moment wordt bij het boeken opnieuw gecontroleerd. Heeft iemand het intussen
 Kan tot en met de dag voor het bezoek (`canCancel`). Stuur het moment mee dat je zag, en eventueel een reden.
 
 ```bash
-curl -X POST "https://test.epadossier.nl/api/v1/addresses/550e8400-e29b-41d4-a716-446655440010/visit/cancel" \
+curl -X POST "https://epadossier.nl/api/v1/addresses/550e8400-e29b-41d4-a716-446655440010/visit/cancel" \
   -H "X-API-Key: epa_jouw_sleutel" \
   -H "Content-Type: application/json" \
   -d '{ "date": "2026-12-08", "time": "10:00", "reason": "De bewoner is die week weg" }'
@@ -83,7 +83,7 @@ Het adres moet daarna weer gepland worden en het kantoor krijgt een melding. Mag
 Plant het kantoor het bezoek (`canRequestChange`), dan vraag je om een ander moment. Het bezoek blijft staan tot het kantoor het verzet; het kantoor krijgt een melding met je toelichting.
 
 ```bash
-curl -X POST "https://test.epadossier.nl/api/v1/addresses/550e8400-e29b-41d4-a716-446655440010/visit/change-request" \
+curl -X POST "https://epadossier.nl/api/v1/addresses/550e8400-e29b-41d4-a716-446655440010/visit/change-request" \
   -H "X-API-Key: epa_jouw_sleutel" \
   -H "Content-Type: application/json" \
   -d '{ "date": "2026-12-08", "time": "10:00", "note": "Liever in de middag" }'
