@@ -61,7 +61,7 @@ Haal `url` op binnen `expiresIn` seconden. Stuur daarbij **geen** API-sleutel me
 
 ```bash
 # 1. De link vragen
-curl https://test.epadossier.nl/api/v1/dossiers/DOSSIER_ID/files/FILE_ID \
+curl https://epadossier.nl/api/v1/dossiers/DOSSIER_ID/files/FILE_ID \
   -H "X-API-Key: epa_jouw_sleutel"
 
 # 2. Het bestand ophalen, zonder sleutel
@@ -73,7 +73,7 @@ curl -o energielabel.pdf "URL_UIT_STAP_1"
 `GET /dossiers/{dossierId}/zip` geeft alle bestanden die de klant ziet in één ZIP-bestand (`application/zip`).
 
 ```bash
-curl -o dossier.zip https://test.epadossier.nl/api/v1/dossiers/DOSSIER_ID/zip \
+curl -o dossier.zip https://epadossier.nl/api/v1/dossiers/DOSSIER_ID/zip \
   -H "X-API-Key: epa_jouw_sleutel"
 ```
 
