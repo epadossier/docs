@@ -704,20 +704,30 @@ components:
           description: Toevoeging, zoals `A` of `bis`.
         street:
           type: string
+          description: Zonder straat zoekt EPAdossier die op in de BAG.
         place:
           type: string
+          description: Zonder plaats zoekt EPAdossier die op in de BAG.
         livingArea:
           type: string
-          description: Woonoppervlakte in m².
+          description: >
+            Woonoppervlakte in m². Gaat voor de BAG; zonder oppervlakte zoekt
+            EPAdossier die op in de BAG.
         constructionYear:
           type: string
+          description: Gaat voor de BAG; zonder bouwjaar zoekt EPAdossier het op in de BAG.
         addressBuildingType:
           type: string
           enum: [residential, commercial]
-          description: Woning of utiliteit.
+          description: >
+            Woning of utiliteit. Telt alleen voor een adres dat niet in de BAG
+            staat; anders komt het soort gebouw uit de BAG.
         houseType:
           type: string
           enum: [apartment, house, room]
+          description: >
+            Telt alleen voor een adres dat niet in de BAG staat. Met
+            `apartment` gelden de prijzen voor appartementen.
         detailLabelOverwrite:
           type: boolean
           default: false
