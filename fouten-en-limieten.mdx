@@ -28,6 +28,8 @@ Een fout heeft altijd dezelfde vorm. Reageer in je software op `code`; `error` i
 | 400 | `BAD_REQUEST` | Bijvoorbeeld een upload die nog niet in de opslag staat |
 | 400 | `CUSTOMER_IS_KEY_RELATION` | De sleutel van een klant stuurde een andere klant mee |
 | 400 | `VISIT_IN_PAST` | De dag van het bezoek is al voorbij |
+| 400 | `ADVISOR_CHOICE_NOT_ALLOWED` | Je stuurde `visit.advisorId` mee, maar het kantoor laat je de adviseur niet kiezen |
+| 400 | `INVALID_ADVISOR` | Het `visit.advisorId` is niet van iemand van het kantoor die op bezoek gaat |
 | 400 | `PRODUCT_NOT_FOUND` | Het product is onbekend of wordt niet aan deze klant aangeboden |
 | 400 | `RATE_NOT_FOUND` | Het tarief hoort niet bij dit product of deze prijslijst |
 | 400 | `RATE_NOT_FOR_AREA` | Het tarief is voor een andere oppervlakte |

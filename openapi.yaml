@@ -543,8 +543,8 @@ components:
     BadRequest:
       description: >
         De aanvraag klopt niet. Zie `code`, bijvoorbeeld `VALIDATION_ERROR`,
-        `CUSTOMER_IS_KEY_RELATION`, `VISIT_IN_PAST`, `PRODUCT_NOT_FOUND` of
-        `BAD_REQUEST`.
+        `CUSTOMER_IS_KEY_RELATION`, `VISIT_IN_PAST`, `ADVISOR_CHOICE_NOT_ALLOWED`,
+        `INVALID_ADVISOR`, `PRODUCT_NOT_FOUND` of `BAD_REQUEST`.
       content:
         application/json:
           schema:
@@ -732,8 +732,9 @@ components:
       type: object
       description: >
         Het bezoek, als dag en tijd al zijn afgesproken. Het wordt ingepland
-        voor alle adressen van de aanvraag. Het kantoor kiest de adviseur;
-        het moment wordt niet tegen de planning gecontroleerd.
+        voor alle adressen van de aanvraag. Zonder `advisorId` kiest het
+        kantoor de adviseur; het moment wordt niet tegen de planning
+        gecontroleerd.
       required: [date, time]
       properties:
         date:
@@ -751,6 +752,14 @@ components:
           minimum: 15
           maximum: 600
           description: Zonder duur duurt het bezoek zo lang als de bestelde producten aangeven.
+        advisorId:
+          type: string
+          description: >
+            De adviseur die gaat. Alleen als het kantoor het kiezen van de
+            adviseur voor je sleutel heeft aangezet; het kantoor geeft je de
+            ID's. Anders krijg je `400` met `ADVISOR_CHOICE_NOT_ALLOWED`. Een
+            ID van iemand die niet op bezoek gaat, geeft `INVALID_ADVISOR`.
+          examples: ["Qe7rT2nWx9LmA4sBv8KcZ1pYd5HfG3jU"]
     CreateProjectRequest:
       type: object
       required: [addresses]

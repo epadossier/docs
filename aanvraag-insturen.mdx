@@ -86,12 +86,37 @@ Is de dag en tijd van het bezoek al afgesproken, stuur die dan mee. Het bezoek w
 | `date` | De dag als `yyyy-MM-dd`, vandaag of later |
 | `time` | Het begin als `HH:mm`, Nederlandse tijd |
 | `durationMinutes` | Optioneel, 15 tot 600. Zonder duur duurt het bezoek zo lang als de producten aangeven |
+| `advisorId` | Optioneel. De adviseur die gaat, als het kantoor je die laat kiezen. Zie [De adviseur kiezen](#de-adviseur-kiezen) |
 
 <Note>
-  Het moment wordt overgenomen zoals je het stuurt. Het wordt niet tegen de planning van het kantoor gecontroleerd, en het kantoor kiest welke adviseur er gaat. Een dag in het verleden geeft `400` met de code `VISIT_IN_PAST`.
+  Het moment wordt overgenomen zoals je het stuurt. Het wordt niet tegen de planning van het kantoor gecontroleerd. Zonder `advisorId` kiest het kantoor welke adviseur er gaat. Een dag in het verleden geeft `400` met de code `VISIT_IN_PAST`.
 </Note>
 
 Het antwoord herhaalt het bezoek met `planned: true`, of `planned: false` als de aanvraag niets heeft om te bezoeken.
+
+## De adviseur kiezen
+
+Doe je de planning helemaal zelf, bijvoorbeeld omdat je veel labels tegelijk laat maken? Dan kan het kantoor je laten kiezen welke adviseur er op bezoek gaat. Het kantoor zet dat aan voor je sleutel en geeft je het ID van elke adviseur die je mag kiezen. Stuur dat ID mee als `advisorId`:
+
+```json
+{
+  "addresses": [{ "postalCode": "1012AB", "houseNumber": 1 }],
+  "visit": {
+    "date": "2026-12-03",
+    "time": "09:30",
+    "advisorId": "Qe7rT2nWx9LmA4sBv8KcZ1pYd5HfG3jU"
+  }
+}
+```
+
+Het bezoek komt dan in de agenda van die adviseur. Ook nu wordt het moment niet tegen zijn agenda gecontroleerd: houd zelf bij wie wanneer gaat.
+
+De adviseur wordt gecontroleerd voordat er iets gemaakt wordt. Klopt hij niet, dan krijg je `400` en maakt de API geen aanvraag:
+
+| Code | Wanneer |
+| --- | --- |
+| `ADVISOR_CHOICE_NOT_ALLOWED` | Het kantoor heeft het kiezen van de adviseur niet aangezet voor je sleutel |
+| `INVALID_ADVISOR` | Het ID is niet van iemand van het kantoor die op bezoek gaat |
 
 ## Het antwoord
 
