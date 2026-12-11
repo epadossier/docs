@@ -1,6 +1,6 @@
 ---
 title: "Bestanden"
-description: "Dossierbestanden lijsten, downloaden, als ZIP ophalen en uploaden in twee stappen."
+description: "Dossierbestanden lijsten, downloaden, als ZIP ophalen, uploaden in twee stappen en verplaatsen."
 ---
 
 Bestanden horen bij een dossier. Een sleutel ziet dezelfde bestanden als de houder in de bestandsbeheerder: een adviseur alleen die van zijn eigen dossiers.
@@ -81,5 +81,33 @@ Optioneel per bestand:
 ## Mappen en wijzigen
 
 - `POST /dossiers/{dossierId}/folders` maakt een map.
-- `PATCH /dossiers/{dossierId}/files/{fileId}` hernoemt, verplaatst (`parentId`), zet de zichtbaarheid of het soort document.
+- `PATCH /dossiers/{dossierId}/files/{fileId}` verplaatst (`parentId`), hernoemt, zet de zichtbaarheid of het soort document.
 - `DELETE /dossiers/{dossierId}/files/{fileId}` verwijdert, met dezelfde regels als op het scherm: bewijs van een audit, een vastgezet dossier en uploads van de klant blijven staan.
+
+### Elke naam één keer per map
+
+In een map staat elke naam één keer. Hoofdletters, het soort apostrof en dubbele spaties tellen daarbij niet: `foto’s` en `Foto's` zijn dezelfde naam.
+
+- Upload je in een `folderPath` die er al is onder een andere schrijfwijze, dan komt het bestand in de map die er staat. Er komt geen tweede map bij.
+- Staat er op die plek een bestand met de naam van de map, dan krijgt de nieuwe map een nummer, zoals `Rapport (1)`. Volgende uploads naar dezelfde `folderPath` komen ook in die map.
+- Upload je een bestand met een naam die in die map al staat, dan krijgt het een vrije naam met een nummer, zoals `plattegrond (1).pdf`. Het antwoord geeft de naam die het kreeg. Er wordt nooit iets overschreven.
+- Maak je een map met een naam die er al staat, dan krijg je `409`: `FOLDER_EXISTS` met de `id` van die map in `details`, of `CONFLICT` als er een bestand met die naam staat.
+- Hernoem je naar een naam die er al staat, dan krijg je `409` met `CONFLICT`. Alleen de hoofdletters van de eigen naam veranderen mag wel.
+- Verplaats je iets naar een map waar de naam al staat, dan krijgt het een vrije naam met een nummer, zoals `gevel (1).pdf` of `Opname (1)`. Het houdt zijn `id`, en het antwoord geeft de naam die het kreeg.
+
+In de app worden twee mappen met dezelfde naam bij het verplaatsen samengevoegd. Via de API niet: zo blijft de `id` die je bewaart kloppen.
+
+### Verplaatsen
+
+```bash
+curl -X PATCH "https://epadossier.nl/api/org/v1/dossiers/{dossierId}/files/{fileId}" \
+  -H "X-API-Key: epo_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "parentId": "f_3c4d5e6f7a" }'
+```
+
+Met `"parentId": null` zet je het bovenaan in het dossier. Een map neemt alles mee wat erin staat: het `path` van elk bestand daarin verandert mee, de `id` niet. Bewaar daarom de `id` en niet het pad.
+
+- Een map in zichzelf of in een van zijn eigen mappen zetten kan niet. Je krijgt `422` met `BUSINESS_RULE`, en er verandert niets.
+- De map met certificaten, de energielabels daarin en de map met uploads van de klant blijven staan waar ze staan.
+- Stuur je `parentId` en `name` samen, dan wordt eerst verplaatst en daarna hernoemd. Is de nieuwe naam bezet, dan krijg je `409`, maar staat het al in de nieuwe map.
