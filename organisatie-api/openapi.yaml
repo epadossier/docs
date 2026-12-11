@@ -1606,8 +1606,9 @@ paths:
         zoals de uploadwachtrij van de app. Grootte en mediatype worden uit de
         opslag gelezen, nooit uit het verzoek. Een sleutel (`key`) twee keer
         toevoegen geeft hetzelfde bestand, dus opnieuw proberen is veilig.
-        Een map uit `folderPath` die nog niet bestaat, wordt gemaakt.
-        Zichtbaarheid en bestandstype worden direct na het toevoegen gezet.
+        Een map uit `folderPath` die er al is, ook onder een iets andere
+        schrijfwijze, wordt gebruikt. Een map die nog niet bestaat, wordt
+        gemaakt. Zichtbaarheid en bestandstype worden direct na het toevoegen gezet.
 
 
         Recht: `files:write`.
@@ -1806,9 +1807,12 @@ paths:
       summary: Map aanmaken
       description: >
         Een nieuwe map in het dossier, bovenaan of in `parentId`. Staat er op
-        die plek al een map met die naam (hoofdletters tellen niet), dan krijg
-        je een 409 `FOLDER_EXISTS` met de `id` van die map in `details`. Zo
-        maakt een script dat twee keer loopt geen twee mappen.
+        die plek al een map met die naam, dan krijg je een 409 `FOLDER_EXISTS`
+        met de `id` van die map in `details`. Zo maakt een script dat twee
+        keer loopt geen twee mappen. Namen vergelijken we zoals het
+        bestandsbeheer: hoofdletters, het soort apostrof en dubbele spaties
+        tellen niet, dus `foto’s` botst met `Foto's`. Staat er een bestand met
+        die naam, dan krijg je een 409 `CONFLICT`.
 
 
         Recht: `files:write`.
@@ -1859,8 +1863,9 @@ paths:
         "409":
           description: >
             Er staat hier al een map met deze naam (`FOLDER_EXISTS`, met
-            `details: { id }`), of een verzoek met deze `Idempotency-Key` loopt
-            nog (`IDEMPOTENCY_IN_PROGRESS`).
+            `details: { id }`), er staat een bestand met deze naam
+            (`CONFLICT`), of een verzoek met deze `Idempotency-Key` loopt nog
+            (`IDEMPOTENCY_IN_PROGRESS`).
           content:
             application/json:
               schema:
@@ -1888,14 +1893,31 @@ paths:
       operationId: updateDossierFile
       summary: Bestand of map wijzigen
       description: >
-        Wat het bestandsbeheer aan een bestand of map wijzigt: de naam, de map
-        (`parentId`), de zichtbaarheid en (alleen bij bestanden) het
+        Wat het bestandsbeheer aan een bestand of map wijzigt: de map
+        (`parentId`), de naam, de zichtbaarheid en (alleen bij bestanden) het
         bestandstype. De wijzigingen lopen in die volgorde, elk met de regels
         van het bestandsbeheer: een bestand dat bewijs is in een audit houdt
         zijn naam, een vastgezet dossier houdt zijn bestanden. Geef minstens
         een van `name`, `parentId`, `visibility` of `fileType`.
         `registrationNumber` en `dossierAddressId` tellen alleen samen met
         `fileType: energy-label`.
+
+
+        Een map neemt bij het verplaatsen alles mee wat erin staat: het `path`
+        daarvan verandert mee, de `id` niet. Staat er in de nieuwe map al een bestand
+        of map met dezelfde naam, dan krijgt wat je verplaatst een vrije naam
+        met een nummer, zoals `gevel (1).pdf`, en houdt het zijn `id`. In de
+        app worden twee mappen met dezelfde naam samengevoegd; via de API niet,
+        zodat de `id` die je bewaart blijft kloppen. Een map in zichzelf of in
+        een van zijn eigen mappen zetten geeft een 422 `BUSINESS_RULE`, en dan
+        verandert er niets.
+
+
+        Hernoem je naar een naam die in dezelfde map al bestaat, dan krijg je
+        een 409 `CONFLICT`. Hoofdletters, het soort apostrof en dubbele spaties
+        tellen daarbij niet; alleen de hoofdletters van de eigen naam
+        veranderen mag wel. Stuur je `parentId` en `name` samen en is de naam
+        bezet, dan staat het bestand of de map al in de nieuwe map.
 
 
         Recht: `files:write`.
@@ -1920,7 +1942,9 @@ paths:
                   fileType: null
       responses:
         "200":
-          description: Het bestand of de map na de wijziging.
+          description: >
+            Het bestand of de map na de wijziging, met de naam en het `path` die
+            het kreeg.
           headers:
             X-Request-Id:
               $ref: "#/components/headers/RequestId"
@@ -1957,9 +1981,45 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          $ref: "#/components/responses/Conflict"
+          description: >
+            Het botst met de huidige gegevens (`CONFLICT`), bijvoorbeeld omdat er
+            in die map al een bestand of map met de nieuwe naam staat.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                naamBezet:
+                  summary: De naam is bezet
+                  value:
+                    error:
+                      code: CONFLICT
+                      message:
+                        nl: In deze map staat al een bestand of map met deze naam.
+                        en: This folder already holds a file or folder with this name.
+                      requestId: req_7f3c2a9e1b
         "422":
-          $ref: "#/components/responses/Unprocessable"
+          description: >
+            Dit kan niet in de huidige stand (`BUSINESS_RULE`): een map in
+            zichzelf of in een van zijn eigen mappen zetten, de map met
+            certificaten verplaatsen of hernoemen, een energielabel uit die map
+            halen, de map met uploads van de klant verplaatsen of hernoemen, een
+            bestand dat bewijs is in een audit hernoemen of verplaatsen, of iets
+            wijzigen in een vastgezet dossier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                inZichzelf:
+                  summary: Een map in zijn eigen map
+                  value:
+                    error:
+                      code: BUSINESS_RULE
+                      message:
+                        nl: Een map kun je niet in zichzelf of in een van zijn eigen mappen zetten.
+                        en: A folder cannot be moved into itself or into one of its own folders.
+                      requestId: req_7f3c2a9e1b
         "429":
           $ref: "#/components/responses/TooManyRequests"
     delete:
@@ -4711,9 +4771,11 @@ components:
       type: string
       maxLength: 1000
       description: >
-        Een map in het dossier als `Map/Submap`, hoogstens 20 namen. Wat nog
-        niet bestaat, wordt gemaakt. Geef `folderPath` of `folderId`, niet
-        allebei.
+        Een map in het dossier als `Map/Submap`, hoogstens 20 namen. Staat er
+        al een map met die naam, dan komt het bestand daarin: hoofdletters,
+        het soort apostrof en dubbele spaties tellen niet, dus `foto’s` vult
+        `Foto's`. Wat nog niet bestaat, wordt gemaakt. Geef `folderPath` of
+        `folderId`, niet allebei.
       examples: [Opname/Formulieren]
     RequestUploadsRequest:
       type: object
