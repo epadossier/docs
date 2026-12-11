@@ -4776,8 +4776,10 @@ components:
         Een map in het dossier als `Map/Submap`, hoogstens 20 namen. Staat er
         al een map met die naam, dan komt het bestand daarin: hoofdletters,
         het soort apostrof en dubbele spaties tellen niet, dus `foto’s` vult
-        `Foto's`. Wat nog niet bestaat, wordt gemaakt. Geef `folderPath` of
-        `folderId`, niet allebei.
+        `Foto's`. Wat nog niet bestaat, wordt gemaakt; staat er een bestand
+        met de naam van de map, dan krijgt de map een nummer (`Rapport (1)`)
+        en komen volgende uploads daar ook. Geef `folderPath` of `folderId`,
+        niet allebei.
       examples: [Opname/Formulieren]
     RequestUploadsRequest:
       type: object
