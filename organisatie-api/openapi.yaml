@@ -1608,7 +1608,9 @@ paths:
         toevoegen geeft hetzelfde bestand, dus opnieuw proberen is veilig.
         Een map uit `folderPath` die er al is, ook onder een iets andere
         schrijfwijze, wordt gebruikt. Een map die nog niet bestaat, wordt
-        gemaakt. Zichtbaarheid en bestandstype worden direct na het toevoegen gezet.
+        gemaakt. Staat de naam van een bestand in die map al, dan krijgt het
+        een vrije naam met een nummer, zoals `plattegrond (1).pdf`; het
+        antwoord geeft de naam die het kreeg. Zichtbaarheid en bestandstype worden direct na het toevoegen gezet.
 
 
         Recht: `files:write`.

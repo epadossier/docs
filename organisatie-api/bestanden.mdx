@@ -89,6 +89,7 @@ Optioneel per bestand:
 In een map staat elke naam één keer. Hoofdletters, het soort apostrof en dubbele spaties tellen daarbij niet: `foto’s` en `Foto's` zijn dezelfde naam.
 
 - Upload je in een `folderPath` die er al is onder een andere schrijfwijze, dan komt het bestand in de map die er staat. Er komt geen tweede map bij.
+- Upload je een bestand met een naam die in die map al staat, dan krijgt het een vrije naam met een nummer, zoals `plattegrond (1).pdf`. Het antwoord geeft de naam die het kreeg. Er wordt nooit iets overschreven.
 - Maak je een map met een naam die er al staat, dan krijg je `409`: `FOLDER_EXISTS` met de `id` van die map in `details`, of `CONFLICT` als er een bestand met die naam staat.
 - Hernoem je naar een naam die er al staat, dan krijg je `409` met `CONFLICT`. Alleen de hoofdletters van de eigen naam veranderen mag wel.
 - Verplaats je iets naar een map waar de naam al staat, dan krijgt het een vrije naam met een nummer, zoals `gevel (1).pdf` of `Opname (1)`. Het houdt zijn `id`, en het antwoord geeft de naam die het kreeg.
