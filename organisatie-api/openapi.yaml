@@ -193,6 +193,11 @@ paths:
         is.
 
 
+        Een adres ligt in Nederland, tenzij je `country` meegeeft. In een
+        ander land mag de postcode die van dat land zijn, zoals `1000` in
+        België.
+
+
         Recht: `relations:write`.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -234,6 +239,19 @@ paths:
                     addition: A
                     postalCode: 1012 ab
                     city: Amsterdam
+              buitenland:
+                summary: Een bedrijf in België
+                value:
+                  type: company
+                  name: Voorbeeld Immo BV
+                  emails: [info@voorbeeldimmo.be]
+                  phones: ["+3221234567"]
+                  address:
+                    street: Grote Markt
+                    houseNumber: "1"
+                    postalCode: "1000"
+                    city: Brussel
+                    country: BE
       responses:
         "201":
           description: De relatie is gemaakt.
@@ -317,7 +335,9 @@ paths:
         type past (`name` of `kvkNumber` bij een persoon, `firstName` bij een
         bedrijf) geeft `FIELD_NOT_FOR_TYPE`. Bij een persoon volgt `name` uit
         de voor- en achternaam. `postalAddress: null` zet het aparte
-        postadres uit.
+        postadres uit. Een adres vervang je in zijn geheel: stuur bij een
+        adres in het buitenland `country` weer mee, anders ligt het in
+        Nederland.
 
 
         Recht: `relations:write`.
@@ -3435,7 +3455,7 @@ components:
       examples: ["1"]
     RelationAddress:
       type: object
-      required: [street, houseNumber, addition, postalCode, city]
+      required: [street, houseNumber, addition, postalCode, city, country]
       properties:
         street:
           type: string
@@ -3447,6 +3467,26 @@ components:
           type: string
         city:
           type: string
+        country:
+          $ref: "#/components/schemas/CountryCode"
+    CountryCode:
+      type: string
+      pattern: "^[A-Z]{2}$"
+      description: >
+        Het land van het adres, als ISO 3166-1 alpha-2-code: `NL`, `BE`,
+        `DE`. Een adres dat zonder land is opgeslagen, ligt in Nederland en
+        heeft `NL`.
+      examples: [NL]
+    RelationPostalCodeInput:
+      type: string
+      minLength: 1
+      description: >
+        In Nederland een Nederlandse postcode: spaties en kleine letters
+        mogen, `1012 ab` wordt `1012AB`. In een ander land de postcode zoals
+        dat land hem schrijft, met letters, cijfers, spaties en streepjes en
+        hoogstens 12 tekens: `1000`, `SW1A 1AA`. Die wordt in hoofdletters
+        bewaard en niet opgezocht.
+      examples: [1012AB]
     RelationAddressInput:
       type: object
       required: [street, houseNumber, postalCode, city]
@@ -3461,11 +3501,17 @@ components:
           type: string
           maxLength: 20
         postalCode:
-          $ref: "#/components/schemas/PostalCodeInput"
+          $ref: "#/components/schemas/RelationPostalCodeInput"
         city:
           type: string
           minLength: 1
           maxLength: 50
+        country:
+          type: string
+          description: >
+            Het land, als ISO 3166-1 alpha-2-code (`BE`, kleine letters
+            mogen). Zonder land ligt het adres in Nederland.
+          examples: [BE]
     Relation:
       type: object
       required:
@@ -5412,6 +5458,7 @@ components:
           addition: A
           postalCode: 1012AB
           city: Amsterdam
+          country: NL
         postalAddress: null
         visitingAddress: null
         isPartner: true
