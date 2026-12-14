@@ -16,7 +16,7 @@ curl "https://epadossier.nl/api/org/v1/invoices?status=overdue&sort=dueDate&orde
 
 | Filter | Offertes | Facturen |
 | --- | --- | --- |
-| `status` | `draft`, `sent`, `accepted`, `rejected`, `expired`, `cancelled` | `draft`, `open`, `sent`, `overdue`, `paid`, `credited`, `cancelled` |
+| `status` | `draft`, `sent`, `accepted`, `rejected`, `expired`, `cancelled` | `draft`, `open`, `sent`, `overdue`, `paid`, `processed`, `credited`, `cancelled` |
 | `type` | `quotation` of `order_confirmation` | `invoice` of `credit_note` |
 | `customerId`, `projectId` | Ja | Ja |
 | `dateFrom`, `dateTo` | Op de offertedatum | Op de factuurdatum |
@@ -90,7 +90,7 @@ Een actie kan alleen als het scherm hem voor het document in zijn status aanbied
 | `POST /invoices/{id}/send` | De factuur of creditnota per mail naar de klant sturen | Concept of open |
 | `POST /invoices/{id}/reminder` | Een betaalherinnering sturen | Verstuurd of vervallen |
 | `POST /invoices/{id}/mark-paid` | Op betaald zetten, met eventueel `paidOn` (`YYYY-MM-DD`, anders vandaag) | Open, verstuurd of vervallen, en er staat nog iets open |
-| `POST /invoices/{id}/credit-note` | Een creditnota maken voor wat nog niet gecrediteerd is (een concept), met eventueel `reason` | Geen concept, en er is nog iets te crediteren |
+| `POST /invoices/{id}/credit-note` | Een creditnota maken (een concept): de hele factuur, gekozen `lines` of één `amount`, met eventueel `reason` | Geen concept, en er is nog iets te crediteren |
 
 Bij `accept` en `reject` kun je een `remark` meesturen: wat de klant zei. Het komt bij de offerte te staan.
 
@@ -102,6 +102,17 @@ curl -X POST https://epadossier.nl/api/org/v1/invoices/{invoiceId}/mark-paid \
 ```
 
 Staat de boekhouding in EPAdossier aan, dan wordt een betaling geboekt zoals vanaf het scherm.
+
+Is een factuur al voor een deel gecrediteerd, dan past de hele factuur niet meer: je krijgt `422` met `BUSINESS_RULE` en hoeveel er nog te crediteren is. Kies dan regels of één bedrag:
+
+```bash
+curl -X POST https://epadossier.nl/api/org/v1/invoices/{invoiceId}/credit-note \
+  -H "X-API-Key: epo_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "reason": "Korting achteraf", "amount": { "description": "Korting", "net": 50, "vatRate": 21 } }'
+```
+
+Met `lines` crediteer je regels van de factuur (`lines[].id`), elk helemaal of met een `quantity` voor een deel.
 
 ## Een project factureren
 

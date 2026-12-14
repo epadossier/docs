@@ -3187,7 +3187,7 @@ paths:
           description: De status zoals het scherm hem toont.
           schema:
             type: string
-            enum: [draft, open, sent, overdue, paid, credited, cancelled]
+            enum: [draft, open, sent, overdue, paid, processed, credited, cancelled]
         - name: type
           in: query
           required: false
@@ -3483,7 +3483,8 @@ paths:
       operationId: createCreditNote
       summary: Creditnota maken
       description: >
-        Maakt een creditnota voor wat nog niet gecrediteerd is, als concept.
+        Maakt een creditnota als concept: voor de hele factuur, voor gekozen
+        regels of voor één bedrag.
         Verstuur hem met `POST /invoices/{invoiceId}/send`. Antwoordt de nieuwe
         creditnota.
 
@@ -6410,7 +6411,7 @@ components:
           enum: [invoice, credit_note]
         status:
           type: string
-          enum: [draft, open, sent, overdue, paid, credited, cancelled]
+          enum: [draft, open, sent, overdue, paid, processed, credited, cancelled]
         invoiceDate:
           type: string
           format: date
@@ -6537,14 +6538,54 @@ components:
         paidOn:
           type: string
           format: date
-          description: De dag van betaling, `YYYY-MM-DD`. Weggelaten is vandaag.
+          description: >
+            De dag van betaling, `YYYY-MM-DD`, een dag die bestaat. Weggelaten
+            is vandaag.
     CreditNoteRequest:
       type: object
+      description: >
+        Zonder `lines` en `amount` wordt de hele factuur gecrediteerd. Is er
+        al een deel gecrediteerd, kies dan regels of één bedrag; nooit meer
+        dan wat nog te crediteren is (`422 BUSINESS_RULE`). `lines` en
+        `amount` samen kan niet.
       properties:
         reason:
           type: string
           maxLength: 1000
           description: Waarom, zoals de creditnota het toont.
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 500
+          description: De regels van de factuur om te crediteren.
+          items:
+            type: object
+            required: [id]
+            properties:
+              id:
+                type: string
+                description: "`lines[].id` van de factuur."
+              quantity:
+                type: number
+                exclusiveMinimum: 0
+                description: Hoeveel van de regel. Weggelaten is de hele regel.
+        amount:
+          type: object
+          description: Eén bedrag, zoals een korting achteraf.
+          required: [description, net, vatRate]
+          properties:
+            description:
+              type: string
+              minLength: 1
+              maxLength: 500
+            net:
+              type: number
+              exclusiveMinimum: 0
+              description: Exclusief btw.
+            vatRate:
+              type: number
+              minimum: 0
+              maximum: 100
     InvoiceProjectRequest:
       type: object
       required: [addressIds]

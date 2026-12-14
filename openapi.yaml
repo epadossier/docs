@@ -1569,11 +1569,12 @@ components:
         (`validUntil`) is voorbij. Een concept zie je nooit.
     InvoiceStatus:
       type: string
-      enum: [open, sent, overdue, paid, credited, cancelled]
+      enum: [open, sent, overdue, paid, processed, credited, cancelled]
       description: >
         `open`: klaar maar nog niet verstuurd. `overdue`: verstuurd en de
-        vervaldatum is voorbij. `credited`: helemaal gecrediteerd. Een
-        concept zie je nooit.
+        vervaldatum is voorbij. `processed`: een creditnota die het kantoor
+        heeft verwerkt. `credited`: helemaal gecrediteerd. Een concept zie je
+        nooit.
     Money:
       type: [number, "null"]
       description: Een bedrag in euro's met twee decimalen.

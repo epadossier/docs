@@ -109,7 +109,7 @@ Een offerte heeft één antwoord: een tweede keer accepteren of afwijzen geeft `
 
 ## Facturen
 
-`GET /invoices` geeft de facturen en creditnota's, nieuwste eerst, met dezelfde filters en bladeropties als de offertes.
+`GET /invoices` geeft de facturen en creditnota's, nieuwste eerst, met dezelfde filters en bladeropties als de offertes. Een factuur die naar een andere betaler ging, bijvoorbeeld de beheerder van een VvE, zie je niet: die is voor de betaler.
 
 | `status` | Betekenis |
 | --- | --- |
@@ -117,6 +117,7 @@ Een offerte heeft één antwoord: een tweede keer accepteren of afwijzen geeft `
 | `sent` | Verstuurd en nog niet betaald |
 | `overdue` | Verstuurd en de vervaldatum is voorbij |
 | `paid` | Betaald |
+| `processed` | Een creditnota die het kantoor heeft verwerkt |
 | `credited` | Helemaal gecrediteerd |
 | `cancelled` | Geannuleerd door het kantoor |
 
