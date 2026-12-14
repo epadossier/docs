@@ -1772,8 +1772,10 @@ components:
         amountDue:
           type: number
           description: >
-            Wat nog betaald moet worden, na de creditnota's die verstuurd zijn.
-            0 voor een betaalde of geannuleerde factuur en voor een creditnota.
+            Wat nog betaald moet worden, na de creditnota's die verstuurd zijn
+            en, als het kantoor zijn boekhouding in EPAdossier doet, na de
+            betalingen die daar al binnen zijn. 0 voor een betaalde of
+            geannuleerde factuur en voor een creditnota.
     Invoice:
       allOf:
         - $ref: "#/components/schemas/InvoiceSummary"
