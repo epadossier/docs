@@ -38,6 +38,8 @@ Per onderdeel kies je wat de sleutel mag. Schrijven is inclusief lezen.
 | Dossiers | `dossiers:read` | `dossiers:write`: adviseurs, producten, afronden, heropenen, annuleren |
 | Dossierbestanden | `files:read` | `files:write`: uploaden, mappen, verplaatsen, zichtbaarheid, verwijderen |
 | Bezoeken | `visits:read` | `visits:write`: plannen, verplaatsen, uit de planning halen |
+| Offertes en opdrachtbevestigingen | `quotations:read` | `quotations:write`: versturen, het antwoord van de klant vastleggen, omzetten |
+| Facturen en creditnota's | `invoices:read` | `invoices:write`: versturen, herinneren, op betaald zetten, crediteren, een project factureren |
 
 Een recht geeft nooit meer dan de rol van de houder. Mag een adviseur geen relaties archiveren, dan kan zijn sleutel dat ook niet, ook niet met `relations:write`. Je krijgt dan `403` met code `FORBIDDEN`.
 

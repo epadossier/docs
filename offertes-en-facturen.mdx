@@ -1,0 +1,164 @@
+---
+title: "Offertes en facturen"
+description: "Offertes en facturen van je aanvragen lezen, een offerte accepteren of afwijzen en een factuur online betalen."
+---
+
+Je ziet dezelfde offertes en facturen als in het klantportaal. Een concept zie je nooit. Een samenwerkingspartner ziet ook de offertes van aanvragen die via hem binnenkwamen, maar alleen de facturen die aan hemzelf gericht zijn.
+
+## Op een aanvraag
+
+Bij `GET /projects` en `GET /projects/{projectId}` staan per aanvraag de offertes en facturen kort, zodat je meteen ziet waar het geld staat.
+
+```json
+{
+  "project": {
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "status": "confirmed",
+    "quotations": [
+      {
+        "id": "550e8400-e29b-41d4-a716-446655440030",
+        "number": "OFF-2026-0042",
+        "type": "quotation",
+        "status": "accepted",
+        "total": 423.5
+      }
+    ],
+    "invoices": [
+      {
+        "id": "550e8400-e29b-41d4-a716-446655440040",
+        "number": "FAC-2026-0107",
+        "type": "invoice",
+        "status": "sent",
+        "total": 423.5,
+        "amountDue": 423.5
+      }
+    ]
+  }
+}
+```
+
+## Offertes
+
+`GET /quotations` geeft de offertes en opdrachtbevestigingen, nieuwste eerst. Filter met `status`, `projectId` of `dossierId` en blader met `limit` (standaard 50, hoogstens 100) en `offset`.
+
+| `status` | Betekenis |
+| --- | --- |
+| `sent` | Verstuurd, het antwoord van de klant komt nog |
+| `accepted` | Geaccepteerd |
+| `rejected` | Afgewezen |
+| `expired` | De laatste geldige dag (`validUntil`) is voorbij |
+| `cancelled` | Geannuleerd door het kantoor |
+
+`GET /quotations/{quotationId}` geeft één offerte met de regels zoals het document ze toont, en hoe de klant akkoord kan geven:
+
+```json
+{
+  "quotation": {
+    "id": "550e8400-e29b-41d4-a716-446655440030",
+    "number": "OFF-2026-0042",
+    "type": "quotation",
+    "status": "sent",
+    "quotationDate": "2026-12-01",
+    "validUntil": "2026-12-31",
+    "subtotal": 350,
+    "vatAmount": 73.5,
+    "total": 423.5,
+    "lines": [
+      {
+        "description": "Energielabel woning",
+        "address": "Damrak 1, 1012AB Amsterdam",
+        "quantity": 1,
+        "unitPrice": 350,
+        "vatRate": 21,
+        "vatIncluded": false,
+        "total": 350
+      }
+    ],
+    "acceptance": { "open": true, "asks": "name" },
+    "canDecline": true
+  }
+}
+```
+
+Bedragen zijn getallen in euro's met twee decimalen. `GET /quotations/{quotationId}/pdf` geeft de offerte als PDF, zoals de klant hem per mail krijgt.
+
+### Accepteren
+
+`POST /quotations/{quotationId}/accept` werkt zolang `acceptance.open` waar is. Wat je meestuurt, hangt af van `acceptance.asks`:
+
+| `asks` | Stuur mee |
+| --- | --- |
+| `button` | Niets |
+| `name` | `name`: wie akkoord geeft |
+| `signature` | `name` en `signature`: een getekende handtekening als PNG-data-URL |
+
+```bash
+curl -X POST https://epadossier.nl/api/v1/quotations/QUOTATION_ID/accept \
+  -H "X-API-Key: epa_jouw_sleutel" \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "Pieter Jansen" }'
+```
+
+Het antwoord is de offerte zoals hij daarna is. Het kantoor krijgt hetzelfde bericht als bij een akkoord via de link in de mail. Een opdrachtbevestiging die om akkoord vraagt, accepteer je op dezelfde manier.
+
+### Afwijzen
+
+`POST /quotations/{quotationId}/decline` werkt zolang `canDecline` waar is. Stuur eventueel een `reason` mee (hoogstens 1000 tekens) voor het kantoor.
+
+Een offerte heeft één antwoord: een tweede keer accepteren of afwijzen geeft `422` met de code `NOT_ALLOWED`.
+
+## Facturen
+
+`GET /invoices` geeft de facturen en creditnota's, nieuwste eerst, met dezelfde filters en bladeropties als de offertes.
+
+| `status` | Betekenis |
+| --- | --- |
+| `open` | Klaar, maar nog niet verstuurd |
+| `sent` | Verstuurd en nog niet betaald |
+| `overdue` | Verstuurd en de vervaldatum is voorbij |
+| `paid` | Betaald |
+| `credited` | Helemaal gecrediteerd |
+| `cancelled` | Geannuleerd door het kantoor |
+
+```json
+{
+  "invoices": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440040",
+      "number": "FAC-2026-0107",
+      "type": "invoice",
+      "status": "sent",
+      "invoiceDate": "2026-12-05",
+      "dueDate": "2026-12-19",
+      "projectId": "550e8400-e29b-41d4-a716-446655440000",
+      "recipient": { "name": "Pieter Jansen", "email": "pieter@voorbeeld.nl" },
+      "subtotal": 350,
+      "vatAmount": 73.5,
+      "total": 423.5,
+      "amountDue": 423.5
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+| Veld | Wat |
+| --- | --- |
+| `type` | `invoice` of `credit_note` |
+| `amountDue` | Wat nog betaald moet worden, na de creditnota's die verstuurd zijn. `0` voor een betaalde factuur en een creditnota |
+| `creditedInvoiceId` | Bij een creditnota: de factuur die hij corrigeert |
+| `recipient` | Aan wie de factuur gericht is |
+
+`GET /invoices/{invoiceId}` geeft ook de regels en `payableOnline`. `GET /invoices/{invoiceId}/pdf` geeft de factuur als PDF.
+
+### Online betalen
+
+Is `payableOnline` waar, dan geeft `POST /invoices/{invoiceId}/payment-link` een betaallink voor wat nog openstaat:
+
+```json
+{ "checkoutUrl": "https://www.mollie.com/checkout/..." }
+```
+
+Stuur de klant naar `checkoutUrl`. Staat er al een open betaallink, dan krijg je die terug in plaats van een nieuwe. Kan de factuur niet online betaald worden, dan is het antwoord `422` met de code `NOT_ALLOWED`.

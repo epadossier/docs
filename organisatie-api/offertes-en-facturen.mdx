@@ -1,0 +1,121 @@
+---
+title: "Offertes en facturen"
+description: "Offertes en facturen lezen, versturen, het antwoord van de klant vastleggen, op betaald zetten en crediteren."
+---
+
+Offertes, opdrachtbevestigingen, facturen en creditnota's lees je zoals je team ze op het scherm ziet. Een sleutel ziet wat zijn houder ziet: een adviseur zonder het recht om alle facturen te zien, ziet via zijn sleutel alleen zijn eigen facturen.
+
+Je hebt `quotations:read` of `invoices:read` nodig om te lezen, en de `write`-variant voor de acties.
+
+## Lijsten
+
+```bash
+curl "https://epadossier.nl/api/org/v1/invoices?status=overdue&sort=dueDate&order=asc" \
+  -H "X-API-Key: epo_..."
+```
+
+| Filter | Offertes | Facturen |
+| --- | --- | --- |
+| `status` | `draft`, `sent`, `accepted`, `rejected`, `expired`, `cancelled` | `draft`, `open`, `sent`, `overdue`, `paid`, `credited`, `cancelled` |
+| `type` | `quotation` of `order_confirmation` | `invoice` of `credit_note` |
+| `customerId`, `projectId` | Ja | Ja |
+| `dateFrom`, `dateTo` | Op de offertedatum | Op de factuurdatum |
+| `outstanding=true` | | Alleen wat nog betaald moet worden |
+| `search` | Nummer, naam, e-mail of bedrag | Nummer, naam (ook van de afwijkende betaler), e-mail of bedrag |
+| `updatedSince` | Alleen wat sinds dit moment veranderde | idem |
+
+Gearchiveerde documenten staan er niet in. De status is wat het scherm toont: een verstuurde factuur waarvan de vervaldatum voorbij is, is `overdue`, en een offerte waarvan de laatste geldige dag voorbij is, is `expired`.
+
+## Eén document
+
+`GET /quotations/{quotationId}` en `GET /invoices/{invoiceId}` geven het document met zijn regels.
+
+```json
+{
+  "id": "{invoiceId}",
+  "number": "FAC-2026-0107",
+  "type": "invoice",
+  "status": "sent",
+  "invoiceDate": "2026-12-05",
+  "dueDate": "2026-12-19",
+  "customer": { "id": "{relationId}", "name": "Pieter Jansen", "email": "pieter@voorbeeld.nl", "phone": null, "type": "person" },
+  "payerId": null,
+  "projectId": "{projectId}",
+  "quotationId": "{quotationId}",
+  "creditNotes": [],
+  "subtotal": 350,
+  "vatAmount": 73.5,
+  "total": 423.5,
+  "amountDue": 423.5,
+  "reminders": { "count": 0, "lastSentAt": null, "paused": false },
+  "lines": [
+    {
+      "id": "{lineId}",
+      "description": "Energielabel woning",
+      "productId": "{productId}",
+      "dossierAddressId": "{dossierAddressId}",
+      "address": "Damrak 1, 1012AB Amsterdam",
+      "quantity": 1,
+      "unitPrice": 350,
+      "vatRate": 21,
+      "vatIncluded": false,
+      "total": 350
+    }
+  ]
+}
+```
+
+| Veld | Wat |
+| --- | --- |
+| `amountDue` | Wat nog betaald moet worden, na de creditnota's die verstuurd zijn. `0` voor een concept, een betaalde factuur en een creditnota |
+| `payerId` | Gevuld als de factuur naar een afwijkende betaler van de klant ging. `customer` heeft dan de naam en het adres van die betaler |
+| `creditNotes` | De creditnota's van een factuur |
+| `creditedInvoiceId` | Bij een creditnota: de factuur die hij corrigeert |
+| `acceptance` | Bij een offerte: wanneer en hoe hij geaccepteerd is, `via` is `online` (de klant) of `office` (iemand van het kantoor) |
+| `invoiceId`, `orderConfirmationId` | Bij een offerte: de factuur of opdrachtbevestiging die ervan gemaakt is |
+
+Bedragen zijn getallen in euro's met twee decimalen. `GET /quotations/{quotationId}/pdf` en `GET /invoices/{invoiceId}/pdf` geven het document als PDF, zoals de download op het scherm.
+
+## Acties
+
+Een actie kan alleen als het scherm hem voor het document in zijn status aanbiedt. Kan het niet, dan krijg je `422` met de code `ACTION_NOT_ALLOWED`. Elke actie geeft het document terug zoals het daarna is.
+
+| Endpoint | Wat | Kan als |
+| --- | --- | --- |
+| `POST /quotations/{id}/send` | Het concept per mail naar de klant sturen | Concept |
+| `POST /quotations/{id}/accept` | Het akkoord van de klant vastleggen, bijvoorbeeld telefonisch of op papier | Verstuurd en nog geen antwoord |
+| `POST /quotations/{id}/reject` | De afwijzing van de klant vastleggen | idem |
+| `POST /quotations/{id}/convert-to-order-confirmation` | De opdrachtbevestiging maken (een concept) | Geaccepteerd |
+| `POST /quotations/{id}/convert-to-invoice` | De factuur maken, ook `invoices:write` nodig | Verstuurd of geaccepteerd, en nog niet gefactureerd |
+| `POST /invoices/{id}/send` | De factuur of creditnota per mail naar de klant sturen | Concept of open |
+| `POST /invoices/{id}/reminder` | Een betaalherinnering sturen | Verstuurd of vervallen |
+| `POST /invoices/{id}/mark-paid` | Op betaald zetten, met eventueel `paidOn` (`YYYY-MM-DD`, anders vandaag) | Open, verstuurd of vervallen, en er staat nog iets open |
+| `POST /invoices/{id}/credit-note` | Een creditnota maken voor wat nog niet gecrediteerd is (een concept), met eventueel `reason` | Geen concept, en er is nog iets te crediteren |
+
+Bij `accept` en `reject` kun je een `remark` meesturen: wat de klant zei. Het komt bij de offerte te staan.
+
+```bash
+curl -X POST https://epadossier.nl/api/org/v1/invoices/{invoiceId}/mark-paid \
+  -H "X-API-Key: epo_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "paidOn": "2026-12-10" }'
+```
+
+Staat de boekhouding in EPAdossier aan, dan wordt een betaling geboekt zoals vanaf het scherm.
+
+## Een project factureren
+
+`POST /projects/{projectId}/invoice` factureert opgeleverde adressen van een project, zoals **Factureer opgeleverde adressen** op het project. Stuur de `id`'s van de adressen mee (`addresses[].id` van `GET /projects/{projectId}`):
+
+```bash
+curl -X POST https://epadossier.nl/api/org/v1/projects/{projectId}/invoice \
+  -H "X-API-Key: epo_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "addressIds": ["{dossierAddressId}"] }'
+```
+
+Je krijgt één factuur per opdrachtdocument en betaler, met de regels en prijzen van de opdracht, in `data`. Of de factuur meteen naar de klant gaat, volgt uit de afspraken met de klant. Dit vraagt `invoices:write` en `projects:read`.
+
+## Meldingen
+
+Met de webhooks [`quotation.accepted` en `quotation.rejected`](/organisatie-api/webhooks#gebeurtenissen) hoor je meteen wanneer een klant een offerte accepteert of afwijst, online of via het kantoor.

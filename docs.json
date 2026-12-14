@@ -52,7 +52,8 @@
                 "pages": [
                   "organisatie-api/projecten-aanmaken",
                   "organisatie-api/bestanden",
-                  "organisatie-api/bezoeken"
+                  "organisatie-api/bezoeken",
+                  "organisatie-api/offertes-en-facturen"
                 ]
               },
               {
@@ -95,7 +96,8 @@
                   "aanvragen-volgen",
                   "bezoek-plannen",
                   "dossier-ophalen",
-                  "documenten-uploaden"
+                  "documenten-uploaden",
+                  "offertes-en-facturen"
                 ]
               },
               {
