@@ -2759,8 +2759,9 @@ paths:
       description: >
         De offertes en opdrachtbevestigingen die de houder van de sleutel mag
         zien, zoals de offertelijst ze toont. Gearchiveerde staan er niet in.
-        Een offerte waarvan de laatste geldige dag voorbij is, heeft de status
-        `expired`.
+        Een concept of verstuurde offerte waarvan de laatste geldige dag voorbij
+        is, heeft de status `expired`, ook in het filter: hij staat dan niet
+        onder `draft` of `sent`. Een opdrachtbevestiging verloopt niet.
 
 
         Recht: `quotations:read`.
@@ -2937,7 +2938,8 @@ paths:
       description: >
         Stuurt een concept per mail naar de klant, zoals **Versturen** op het
         scherm: een offerte met de link om te accepteren, een
-        opdrachtbevestiging als de opdracht. Kan bij een concept.
+        opdrachtbevestiging als de opdracht. Kan bij een concept. Een verlopen
+        concept krijgt de datum van vandaag en is weer geldig.
 
 
         Recht: `quotations:write`.
@@ -2980,8 +2982,8 @@ paths:
       description: >
         Legt vast dat de klant akkoord gaf, bijvoorbeeld telefonisch of op
         papier, zoals **Accepteren** op het scherm. Kan bij een verstuurde
-        offerte, of een opdrachtbevestiging die om akkoord vraagt, zolang er
-        nog geen antwoord is. Het volgt verder dezelfde stappen als op het
+        offerte, ook als hij verlopen is, of een opdrachtbevestiging die om
+        akkoord vraagt, zolang er nog geen antwoord is. Het volgt verder dezelfde stappen als op het
         scherm, zoals de opdrachtbevestiging die daarna komt als dat zo is
         ingesteld.
 
@@ -3031,7 +3033,8 @@ paths:
       summary: Afwijzing van de klant vastleggen
       description: >
         Legt vast dat de klant de offerte afwees, zoals **Afwijzen** op het
-        scherm. Kan zolang er nog geen antwoord is.
+        scherm. Kan bij een verstuurde offerte, of een opdrachtbevestiging die
+        om akkoord vraagt, zolang er nog geen antwoord is.
 
 
         Recht: `quotations:write`.
@@ -3166,8 +3169,9 @@ paths:
         De facturen en creditnota's die de houder van de sleutel mag zien,
         zoals de factuurlijst ze toont: een adviseur zonder het recht om alle
         facturen te zien, krijgt zijn eigen facturen. Gearchiveerde staan er
-        niet in. Een verstuurde factuur waarvan de vervaldatum voorbij is, heeft
-        de status `overdue`.
+        niet in. Een open of verstuurde factuur waarvan de vervaldatum voorbij
+        is, heeft de status `overdue`, ook in het filter en ook als hij nog niet
+        verstuurd was.
 
 
         Recht: `invoices:read`.
@@ -3348,9 +3352,12 @@ paths:
       operationId: sendInvoice
       summary: Factuur versturen
       description: >
-        Stuurt een concept of open factuur of creditnota per mail naar de
-        klant, zoals **Versturen** op het scherm. Nog eens sturen is een
-        herinnering.
+        Stuurt een factuur (concept, of open met de vervaldatum nog niet
+        voorbij) of een concept-creditnota per mail naar de klant, zoals
+        **Versturen** op het scherm. Een tweede keer versturen geeft `422`:
+        herinner de klant dan met `POST /invoices/{invoiceId}/reminder`. Een
+        open factuur waarvan de vervaldatum voorbij is, is `overdue` en wordt
+        niet meer verstuurd.
 
 
         Recht: `invoices:write`.
@@ -3484,7 +3491,8 @@ paths:
       summary: Creditnota maken
       description: >
         Maakt een creditnota als concept: voor de hele factuur, voor gekozen
-        regels of voor één bedrag.
+        regels of voor één bedrag. Kan bij een open, verstuurde, vervallen of
+        betaalde factuur waarop nog iets te crediteren is.
         Verstuur hem met `POST /invoices/{invoiceId}/send`. Antwoordt de nieuwe
         creditnota.
 
@@ -3809,7 +3817,7 @@ webhooks:
       operationId: webhookQuotationRejected
       summary: Offerte afgewezen
       description: >
-        Een offerte is afgewezen: door de klant online (`via: online`), of vastgelegd door het kantoor (`via: office`).
+        Een offerte is afgewezen door de klant online (`via: online`), of een offerte of opdrachtbevestiging is als afgewezen vastgelegd door het kantoor (`via: office`).
 
 
         Recht van de sleutel van de webhook: `quotations:read`.
@@ -6228,7 +6236,8 @@ components:
 
     Money:
       type: [number, "null"]
-      description: Een bedrag in euro's met twee decimalen.
+      description: >
+        Een bedrag in euro's met twee decimalen. Bij een creditnota negatief.
       examples: [423.5]
     DocumentCustomer:
       type: object
@@ -6332,7 +6341,7 @@ components:
           description: Bij een opdrachtbevestiging de offerte waar hij van gemaakt is.
         replacesId:
           type: [string, "null"]
-          description: Het document dat deze vervangt.
+          description: Het eerdere document dat dit document vervangt.
         acceptance:
           type: object
           properties:
@@ -6362,6 +6371,9 @@ components:
           description: De opdrachtbevestiging die van een offerte gemaakt is.
         subtotal:
           $ref: "#/components/schemas/Money"
+          description: >
+            Het bedrag zonder btw vóór een korting op het hele document. Met
+            zo'n korting is `subtotal` plus `vatAmount` meer dan `total`.
         vatAmount:
           $ref: "#/components/schemas/Money"
         total:
@@ -6435,7 +6447,9 @@ components:
           type: [string, "null"]
           description: >
             Gevuld als de factuur naar een afwijkende betaler van de klant
-            ging; `customer` heeft dan de naam en het adres van die betaler.
+            ging. `customer` heeft dan de naam, het e-mailadres en het
+            telefoonnummer van die betaler en `customer.id` blijft de relatie;
+            `address` is het adres van de betaler.
         address:
           $ref: "#/components/schemas/DocumentAddress"
         projectId:
@@ -6468,6 +6482,9 @@ components:
                 $ref: "#/components/schemas/Money"
         subtotal:
           $ref: "#/components/schemas/Money"
+          description: >
+            Het bedrag zonder btw vóór een korting op het hele document. Met
+            zo'n korting is `subtotal` plus `vatAmount` meer dan `total`.
         vatAmount:
           $ref: "#/components/schemas/Money"
         total:
@@ -6475,10 +6492,11 @@ components:
         amountDue:
           type: number
           description: >
-            Wat nog betaald moet worden, na de creditnota's die verstuurd zijn
-            en, met de boekhouding in EPAdossier, na de betalingen die daar aan
-            de factuur gekoppeld zijn, zoals een herinnering vraagt. 0 voor een
-            concept, een betaalde of geannuleerde factuur en een creditnota.
+            Wat nog betaald moet worden, na de verstuurde creditnota's in
+            `creditNotes` en, met de boekhouding in EPAdossier, na de
+            betalingen die daar aan de factuur gekoppeld zijn, zoals een
+            herinnering vraagt. 0 voor een concept, een betaalde of
+            geannuleerde factuur en een creditnota.
         reminders:
           type: object
           properties:

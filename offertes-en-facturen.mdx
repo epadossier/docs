@@ -3,7 +3,7 @@ title: "Offertes en facturen"
 description: "Offertes en facturen van je aanvragen lezen, een offerte accepteren of afwijzen en een factuur online betalen."
 ---
 
-Je ziet dezelfde offertes en facturen als in het klantportaal. Een concept zie je nooit. Een samenwerkingspartner ziet ook de offertes van aanvragen die via hem binnenkwamen, maar alleen de facturen die aan hemzelf gericht zijn.
+Je ziet de offertes en facturen van het klantportaal, met twee verschillen. Een factuur die naar een afwijkende betaler ging, zie je niet: die is voor de betaler. En een samenwerkingspartner ziet ook de offertes van aanvragen die via hem binnenkwamen, en kan die namens de klant accepteren of afwijzen, maar ziet alleen de facturen die aan hemzelf gericht zijn. Een concept zie je nooit.
 
 ## Op een aanvraag
 
@@ -80,7 +80,7 @@ Bij `GET /projects` en `GET /projects/{projectId}` staan per aanvraag de offerte
 }
 ```
 
-Bedragen zijn getallen in euro's met twee decimalen. `GET /quotations/{quotationId}/pdf` geeft de offerte als PDF, zoals de klant hem per mail krijgt.
+Bedragen zijn getallen in euro's met twee decimalen. `subtotal` is het bedrag zonder btw vóór een korting op het hele document. Heeft het document zo'n korting, dan is `subtotal` plus `vatAmount` dus meer dan `total`; `total` is wat de klant betaalt. Tijden zoals `sentAt` zijn in UTC. `GET /quotations/{quotationId}/pdf` geeft de offerte als PDF, zoals de klant hem per mail krijgt.
 
 ### Accepteren
 
@@ -89,7 +89,7 @@ Bedragen zijn getallen in euro's met twee decimalen. `GET /quotations/{quotation
 | `asks` | Stuur mee |
 | --- | --- |
 | `button` | Niets |
-| `name` | `name`: wie akkoord geeft |
+| `name` | `name`: wie akkoord geeft, 2 tot 120 tekens |
 | `signature` | `name` en `signature`: een getekende handtekening als PNG-data-URL |
 
 ```bash
@@ -103,9 +103,9 @@ Het antwoord is de offerte zoals hij daarna is. Het kantoor krijgt hetzelfde ber
 
 ### Afwijzen
 
-`POST /quotations/{quotationId}/decline` werkt zolang `canDecline` waar is. Stuur eventueel een `reason` mee (hoogstens 1000 tekens) voor het kantoor.
+`POST /quotations/{quotationId}/decline` werkt zolang `canDecline` waar is, ook als de offerte verlopen is: alleen accepteren kan dan niet meer. Stuur eventueel een `reason` mee (hoogstens 1000 tekens) voor het kantoor.
 
-Een offerte heeft één antwoord: een tweede keer accepteren of afwijzen geeft `422` met de code `NOT_ALLOWED`.
+Een offerte heeft één antwoord: een tweede keer accepteren of afwijzen geeft `422` met de code `NOT_ALLOWED`. Ontbreekt een naam of handtekening waar de offerte om vraagt, dan krijg je `400` met de code `INVALID_INPUT`.
 
 ## Facturen
 
@@ -115,7 +115,7 @@ Een offerte heeft één antwoord: een tweede keer accepteren of afwijzen geeft `
 | --- | --- |
 | `open` | Klaar, maar nog niet verstuurd |
 | `sent` | Verstuurd en nog niet betaald |
-| `overdue` | Verstuurd en de vervaldatum is voorbij |
+| `overdue` | De vervaldatum is voorbij en er is nog niet betaald, ook als hij nog niet verstuurd was |
 | `paid` | Betaald |
 | `processed` | Een creditnota die het kantoor heeft verwerkt |
 | `credited` | Helemaal gecrediteerd |
@@ -147,19 +147,19 @@ Een offerte heeft één antwoord: een tweede keer accepteren of afwijzen geeft `
 
 | Veld | Wat |
 | --- | --- |
-| `type` | `invoice` of `credit_note` |
+| `type` | `invoice` of `credit_note`. De bedragen van een creditnota zijn negatief: `subtotal`, `vatAmount`, `total` en de aantallen van de regels |
 | `amountDue` | Wat nog betaald moet worden, na de creditnota's die verstuurd zijn en, als het kantoor zijn boekhouding in EPAdossier doet, na de betalingen die daar al binnen zijn. `0` voor een betaalde factuur en een creditnota |
 | `creditedInvoiceId` | Bij een creditnota: de factuur die hij corrigeert |
-| `recipient` | Aan wie de factuur gericht is |
+| `recipient` | Aan wie de factuur gericht is: de relatie van je sleutel |
 
 `GET /invoices/{invoiceId}` geeft ook de regels en `payableOnline`. `GET /invoices/{invoiceId}/pdf` geeft de factuur als PDF.
 
 ### Online betalen
 
-Is `payableOnline` waar, dan geeft `POST /invoices/{invoiceId}/payment-link` een betaallink voor wat nog openstaat:
+Is `payableOnline` waar, dan geeft `POST /invoices/{invoiceId}/payment-link` een betaallink voor wat nog openstaat: precies `amountDue`.
 
 ```json
 { "checkoutUrl": "https://www.mollie.com/checkout/..." }
 ```
 
-Stuur de klant naar `checkoutUrl`. Staat er al een open betaallink, dan krijg je die terug in plaats van een nieuwe. Kan de factuur niet online betaald worden, dan is het antwoord `422` met de code `NOT_ALLOWED`.
+Stuur de klant naar `checkoutUrl`. Staat er al een open betaallink voor dat bedrag, dan krijg je die terug in plaats van een nieuwe. Staat er niets meer open of kan de factuur niet online betaald worden, dan is het antwoord `422` met de code `NOT_ALLOWED`. Reageert de betaaldienst niet, dan krijg je `502` met de code `PAYMENT_PROVIDER_ERROR`; probeer het dan later opnieuw.

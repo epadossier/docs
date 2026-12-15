@@ -647,7 +647,9 @@ paths:
       tags: [Offertes en facturen]
       operationId: declineQuotation
       summary: Offerte afwijzen
-      description: De klant wijst de offerte af. Werkt zolang `canDecline` waar is.
+      description: >
+        De klant wijst de offerte af. Werkt zolang `canDecline` waar is, ook
+        als de offerte verlopen is.
       parameters:
         - $ref: "#/components/parameters/QuotationId"
       requestBody:
@@ -799,8 +801,11 @@ paths:
       operationId: createPaymentLink
       summary: Betaallink maken
       description: >
-        Een link om de factuur online te betalen, voor wat nog openstaat. Staat
-        er al een open betaallink, dan krijg je die terug.
+        Een link om de factuur online te betalen, voor wat nog openstaat:
+        precies `amountDue`. Staat er al een open betaallink voor dat bedrag,
+        dan krijg je die terug. Staat er niets meer open, dan is het antwoord
+        `422`. Reageert de betaaldienst niet, dan is het antwoord `502` met de
+        code `PAYMENT_PROVIDER_ERROR`.
       parameters:
         - $ref: "#/components/parameters/InvoiceId"
       responses:
@@ -906,7 +911,8 @@ components:
       description: >
         De aanvraag klopt niet. Zie `code`, bijvoorbeeld `VALIDATION_ERROR`,
         `CUSTOMER_IS_KEY_RELATION`, `VISIT_IN_PAST`, `ADVISOR_CHOICE_NOT_ALLOWED`,
-        `INVALID_ADVISOR`, `PRODUCT_NOT_FOUND` of `BAD_REQUEST`.
+        `INVALID_ADVISOR`, `PRODUCT_NOT_FOUND`, `BAD_REQUEST` of, bij
+        accepteren, `INVALID_INPUT`: de naam of handtekening ontbreekt.
       content:
         application/json:
           schema:
@@ -959,7 +965,9 @@ components:
     DocumentNotAllowed:
       description: >
         Dit kan niet met dit document (`NOT_ALLOWED`): de offerte heeft al een
-        antwoord of is verlopen, of de factuur is niet online te betalen.
+        antwoord, of hij is verlopen en je wilde accepteren (afwijzen kan dan
+        nog), of op de factuur staat niets meer open of hij is niet online te
+        betalen.
       content:
         application/json:
           schema:
@@ -1571,13 +1579,14 @@ components:
       type: string
       enum: [open, sent, overdue, paid, processed, credited, cancelled]
       description: >
-        `open`: klaar maar nog niet verstuurd. `overdue`: verstuurd en de
-        vervaldatum is voorbij. `processed`: een creditnota die het kantoor
+        `open`: klaar maar nog niet verstuurd. `overdue`: de vervaldatum is
+        voorbij en er is nog niet betaald, ook als hij nog niet verstuurd was. `processed`: een creditnota die het kantoor
         heeft verwerkt. `credited`: helemaal gecrediteerd. Een concept zie je
         nooit.
     Money:
       type: [number, "null"]
-      description: Een bedrag in euro's met twee decimalen.
+      description: >
+        Een bedrag in euro's met twee decimalen. Bij een creditnota negatief.
       examples: [423.5]
     DocumentLine:
       type: object
@@ -1672,6 +1681,9 @@ components:
           $ref: "#/components/schemas/Recipient"
         subtotal:
           $ref: "#/components/schemas/Money"
+          description: >
+            Het bedrag zonder btw vóór een korting op het hele document. Met
+            zo'n korting is `subtotal` plus `vatAmount` meer dan `total`.
         vatAmount:
           $ref: "#/components/schemas/Money"
         total:
@@ -1723,6 +1735,8 @@ components:
       properties:
         name:
           type: string
+          minLength: 2
+          maxLength: 120
           description: Wie akkoord geeft, als `acceptance.asks` `name` of `signature` is.
         signature:
           type: string
@@ -1765,6 +1779,9 @@ components:
           $ref: "#/components/schemas/Recipient"
         subtotal:
           $ref: "#/components/schemas/Money"
+          description: >
+            Het bedrag zonder btw vóór een korting op het hele document. Met
+            zo'n korting is `subtotal` plus `vatAmount` meer dan `total`.
         vatAmount:
           $ref: "#/components/schemas/Money"
         total:

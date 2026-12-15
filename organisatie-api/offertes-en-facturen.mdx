@@ -24,7 +24,10 @@ curl "https://epadossier.nl/api/org/v1/invoices?status=overdue&sort=dueDate&orde
 | `search` | Nummer, naam, e-mail of bedrag | Nummer, naam (ook van de afwijkende betaler), e-mail of bedrag |
 | `updatedSince` | Alleen wat sinds dit moment veranderde | idem |
 
-Gearchiveerde documenten staan er niet in. De status is wat het scherm toont: een verstuurde factuur waarvan de vervaldatum voorbij is, is `overdue`, en een offerte waarvan de laatste geldige dag voorbij is, is `expired`.
+Gearchiveerde documenten staan er niet in. De status is wat het scherm toont, ook in het filter:
+
+- een open of verstuurde factuur waarvan de vervaldatum voorbij is, is `overdue`, ook als hij nog niet verstuurd was;
+- een concept of verstuurde offerte waarvan de laatste geldige dag voorbij is, is `expired` en staat dus niet onder `draft` of `sent`. Een opdrachtbevestiging verloopt niet.
 
 ## Eén document
 
@@ -68,31 +71,32 @@ Gearchiveerde documenten staan er niet in. De status is wat het scherm toont: ee
 | Veld | Wat |
 | --- | --- |
 | `amountDue` | Wat nog betaald moet worden, na de creditnota's die verstuurd zijn en, met de boekhouding in EPAdossier, na de betalingen die daar aan de factuur gekoppeld zijn, zoals een herinnering vraagt. `0` voor een concept, een betaalde factuur en een creditnota |
-| `payerId` | Gevuld als de factuur naar een afwijkende betaler van de klant ging. `customer` heeft dan de naam en het adres van die betaler |
-| `creditNotes` | De creditnota's van een factuur |
+| `payerId` | Gevuld als de factuur naar een afwijkende betaler van de klant ging. `customer` heeft dan de naam, het e-mailadres en het telefoonnummer van die betaler, `customer.id` blijft de relatie, en `address` is het adres van de betaler |
+| `creditNotes` | De creditnota's van een factuur, zonder gearchiveerde. `amountDue` en de acties rekenen met deze |
 | `creditedInvoiceId` | Bij een creditnota: de factuur die hij corrigeert |
-| `acceptance` | Bij een offerte: wanneer en hoe hij geaccepteerd is, `via` is `online` (de klant) of `office` (iemand van het kantoor) |
+| `acceptance` | Bij een offerte: of hij om akkoord vraagt en wanneer en hoe hij geaccepteerd is. `acceptedVia` is `online` (de klant), `office` (iemand van het kantoor) of `null` zolang er geen akkoord is |
+| `replacesId` | Het eerdere document dat dit document vervangt |
 | `invoiceId`, `orderConfirmationId` | Bij een offerte: de factuur of opdrachtbevestiging die ervan gemaakt is |
 
-Bedragen zijn getallen in euro's met twee decimalen. `GET /quotations/{quotationId}/pdf` en `GET /invoices/{invoiceId}/pdf` geven het document als PDF, zoals de download op het scherm.
+Bedragen zijn getallen in euro's met twee decimalen. De bedragen van een creditnota zijn negatief: `subtotal`, `vatAmount`, `total`, de aantallen van de regels en `creditNotes[].total`. `subtotal` is het bedrag zonder btw vóór een korting op het hele document (bij een offerte staat die in `discountPercentage`); met zo'n korting is `subtotal` plus `vatAmount` dus meer dan `total`. `GET /quotations/{quotationId}/pdf` en `GET /invoices/{invoiceId}/pdf` geven het document als PDF, zoals de download op het scherm.
 
 ## Acties
 
-Een actie kan alleen als het scherm hem voor het document in zijn status aanbiedt. Kan het niet, dan krijg je `422` met de code `ACTION_NOT_ALLOWED`. Elke actie geeft het document terug zoals het daarna is.
+Een actie kan alleen als het scherm hem voor het document in zijn status aanbiedt. Kan het niet, dan krijg je `422` met de code `ACTION_NOT_ALLOWED`. Een actie geeft het document terug zoals het daarna is. `convert-to-order-confirmation`, `convert-to-invoice` en `credit-note` maken een nieuw document en geven dat terug, met `201`.
 
 | Endpoint | Wat | Kan als |
 | --- | --- | --- |
-| `POST /quotations/{id}/send` | Het concept per mail naar de klant sturen | Concept |
-| `POST /quotations/{id}/accept` | Het akkoord van de klant vastleggen, bijvoorbeeld telefonisch of op papier | Verstuurd en nog geen antwoord |
+| `POST /quotations/{id}/send` | Het concept per mail naar de klant sturen. Een verlopen concept krijgt de datum van vandaag en is weer geldig | Concept |
+| `POST /quotations/{id}/accept` | Het akkoord van de klant vastleggen, bijvoorbeeld telefonisch of op papier | Een verstuurde offerte zonder antwoord, ook als hij verlopen is, of een verstuurde opdrachtbevestiging die om akkoord vraagt |
 | `POST /quotations/{id}/reject` | De afwijzing van de klant vastleggen | idem |
 | `POST /quotations/{id}/convert-to-order-confirmation` | De opdrachtbevestiging maken (een concept) | Geaccepteerd |
 | `POST /quotations/{id}/convert-to-invoice` | De factuur maken, ook `invoices:write` nodig | Verstuurd of geaccepteerd, en nog niet gefactureerd |
-| `POST /invoices/{id}/send` | De factuur of creditnota per mail naar de klant sturen | Concept of open |
+| `POST /invoices/{id}/send` | De factuur of creditnota per mail naar de klant sturen. Een tweede keer geeft `422`: herinner de klant dan met `reminder` | Factuur: concept, of open en de vervaldatum nog niet voorbij. Creditnota: concept |
 | `POST /invoices/{id}/reminder` | Een betaalherinnering sturen | Verstuurd of vervallen |
 | `POST /invoices/{id}/mark-paid` | Op betaald zetten, met eventueel `paidOn` (`YYYY-MM-DD`, anders vandaag) | Open, verstuurd of vervallen, en er staat nog iets open |
-| `POST /invoices/{id}/credit-note` | Een creditnota maken (een concept): de hele factuur, gekozen `lines` of één `amount`, met eventueel `reason` | Geen concept, en er is nog iets te crediteren |
+| `POST /invoices/{id}/credit-note` | Een creditnota maken (een concept): de hele factuur, gekozen `lines` of één `amount`, met eventueel `reason` | Open, verstuurd, vervallen of betaald, en er is nog iets te crediteren |
 
-Bij `accept` en `reject` kun je een `remark` meesturen: wat de klant zei. Het komt bij de offerte te staan.
+Bij `accept` en `reject` kun je een `remark` meesturen: wat de klant zei. Het komt bij de offerte te staan. Een verlopen offerte kan het kantoor nog accepteren, zoals op het scherm: de klant kan dat zelf niet meer.
 
 ```bash
 curl -X POST https://epadossier.nl/api/org/v1/invoices/{invoiceId}/mark-paid \
@@ -129,4 +133,4 @@ Je krijgt één factuur per opdrachtdocument en betaler, met de regels en prijze
 
 ## Meldingen
 
-Met de webhooks [`quotation.accepted` en `quotation.rejected`](/organisatie-api/webhooks#gebeurtenissen) hoor je meteen wanneer een klant een offerte accepteert of afwijst, online of via het kantoor.
+Met de webhooks [`quotation.accepted` en `quotation.rejected`](/organisatie-api/webhooks#gebeurtenissen) hoor je meteen wanneer een klant een offerte of opdrachtbevestiging accepteert of afwijst, online of via het kantoor.
