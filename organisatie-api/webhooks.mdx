@@ -26,8 +26,10 @@ Een eigenaar of beheerder maakt een webhook bij **Instellingen**, **Organisatie-
 | `visit.planned` | Een bezoek is gepland | `visitId`, `projectId`, `dossierAddressIds`, `dossierIds` |
 | `visit.moved` | Een bezoek is verplaatst | idem |
 | `visit.cancelled` | Een bezoek is uit de planning gehaald en wacht op een nieuw moment | idem |
+| `quotation.accepted` | Een offerte of opdrachtbevestiging is geaccepteerd: door de klant online, of vastgelegd door het kantoor | `quotationId`, `type`, `projectId`, `via` (`online` of `office`) |
+| `quotation.rejected` | Een offerte is afgewezen door de klant online, of een offerte of opdrachtbevestiging is als afgewezen vastgelegd door het kantoor | idem |
 
-Gebeurtenissen komen van overal: het scherm, de API, het klantportaal, Bessy en de automatiseringen.
+Gebeurtenissen komen van overal: het scherm, de API, het klantportaal, de Klant-API, Bessy en de automatiseringen.
 
 ## Het bericht
 

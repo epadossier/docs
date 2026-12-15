@@ -35,6 +35,7 @@ Een fout heeft altijd dezelfde vorm. Reageer in je software op `code`; `error` i
 | 400 | `RATE_NOT_FOR_AREA` | Het tarief is voor een andere oppervlakte |
 | 400 | `SURCHARGE_ONLY` | Alleen een toeslag besteld, zonder product |
 | 400 | `INVALID_MOMENT` | Het gekozen moment is niet een van de aangeboden momenten |
+| 400 | `INVALID_INPUT` | Bij accepteren: de naam of handtekening waar de offerte om vraagt ontbreekt of is te kort |
 | 400 | `INVALID_IDEMPOTENCY_KEY` | De `Idempotency-Key` is korter dan 8 of langer dan 200 tekens |
 | 401 | `MISSING_API_KEY` | De header `X-API-Key` ontbreekt |
 | 401 | `INVALID_API_KEY` | De sleutel is onbekend of ingetrokken |
@@ -44,9 +45,10 @@ Een fout heeft altijd dezelfde vorm. Reageer in je software op `code`; `error` i
 | 404 | `RELATION_NOT_FOUND` | De `relationId` is geen relatie van dit kantoor |
 | 409 | `SLOT_TAKEN` | Het moment is intussen vergeven. Vraag het bezoek opnieuw op |
 | 409 | `VISIT_CHANGED` | Het bezoek is intussen verzet of afgezegd |
-| 422 | `NOT_ALLOWED` | Dit kan nu niet: het bezoek is vandaag of al geweest, of het kantoor kiest het moment |
+| 422 | `NOT_ALLOWED` | Dit kan nu niet: het bezoek is vandaag of al geweest, of het kantoor kiest het moment. Bij een offerte: hij heeft al een antwoord, of hij is verlopen en je wilde accepteren. Bij een factuur: er staat niets meer open, of hij is niet online te betalen |
 | 429 | `RATE_LIMIT_EXCEEDED` | Te veel aanroepen deze minuut |
 | 500 | `INTERNAL_ERROR` | Er ging bij ons iets mis. Probeer het later opnieuw |
+| 502 | `PAYMENT_PROVIDER_ERROR` | De betaaldienst reageert niet bij het maken van een betaallink. Probeer het later opnieuw |
 
 <Tip>
   Een aanvraag of dossier van iemand anders geeft `404` en niet `403`. Zo verraadt de API niet welke aanvragen er bestaan.

@@ -4,8 +4,9 @@ info:
   version: "1.0"
   description: |
     De API voor organisaties die zelf met EPAdossier werken, voor hun eigen
-    systemen en tools: relaties, projecten, dossiers, bestanden en bezoeken
-    lezen en wijzigen zoals de schermen van EPAdossier dat doen.
+    systemen en tools: relaties, projecten, dossiers, bestanden, bezoeken,
+    offertes en facturen lezen en wijzigen zoals de schermen van EPAdossier
+    dat doen.
 
     Dit is niet de Klant-API. De Klant-API (`/api/v1`, sleutels die beginnen
     met `epa_`) is voor de klanten en samenwerkingspartners van een
@@ -19,7 +20,8 @@ info:
     of beheerder) ziet alles.
 
     **Rechten.** Per onderdeel `read` of `write`; `write` omvat `read`:
-    `relations`, `projects`, `dossiers`, `files` en `visits`. Bij elke
+    `relations`, `projects`, `dossiers`, `files`, `visits`, `quotations` en
+    `invoices`. Bij elke
     endpoint staat welk recht nodig is. `GET /me` werkt met elke geldige
     sleutel.
 
@@ -75,6 +77,10 @@ tags:
     description: De bestanden en mappen van een dossier, uploaden en downloaden.
   - name: Bezoeken
     description: Bezoeken op locatie plannen, verplaatsen en bijhouden.
+  - name: Offertes
+    description: Offertes en opdrachtbevestigingen lezen, versturen en het antwoord van de klant vastleggen.
+  - name: Facturen
+    description: Facturen en creditnota's lezen, versturen, op betaald zetten en crediteren.
 paths:
   /me:
     get:
@@ -2745,6 +2751,840 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /quotations:
+    get:
+      tags: [Offertes]
+      operationId: listQuotations
+      summary: Offertes opvragen
+      description: >
+        De offertes en opdrachtbevestigingen die de houder van de sleutel mag
+        zien, zoals de offertelijst ze toont. Gearchiveerde staan er niet in.
+        Een concept of verstuurde offerte waarvan de laatste geldige dag voorbij
+        is, heeft de status `expired`, ook in het filter: hij staat dan niet
+        onder `draft` of `sent`. Een opdrachtbevestiging verloopt niet.
+
+
+        Recht: `quotations:read`.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: search
+          in: query
+          required: false
+          description: Een deel van het nummer, de naam of het e-mailadres van de klant, of het bedrag.
+          schema:
+            type: string
+            maxLength: 200
+        - name: status
+          in: query
+          required: false
+          description: De status zoals het scherm hem toont.
+          schema:
+            type: string
+            enum: [draft, sent, accepted, rejected, expired, cancelled]
+        - name: type
+          in: query
+          required: false
+          description: Het soort document.
+          schema:
+            type: string
+            enum: [quotation, order_confirmation]
+        - name: customerId
+          in: query
+          required: false
+          description: De documenten van één relatie.
+          schema:
+            type: string
+            minLength: 1
+        - name: projectId
+          in: query
+          required: false
+          description: De documenten van één project.
+          schema:
+            type: string
+            minLength: 1
+        - name: dateFrom
+          in: query
+          required: false
+          description: Vanaf deze offertedatum, `YYYY-MM-DD`.
+          schema:
+            type: string
+            format: date
+        - name: dateTo
+          in: query
+          required: false
+          description: Tot en met deze offertedatum, `YYYY-MM-DD`.
+          schema:
+            type: string
+            format: date
+        - name: updatedSince
+          in: query
+          required: false
+          description: Alleen documenten die op of na dit moment zijn gewijzigd (ISO 8601 met tijdzone).
+          schema:
+            type: string
+            format: date-time
+        - name: sort
+          in: query
+          required: false
+          description: Waarop gesorteerd wordt.
+          schema:
+            type: string
+            enum: [number, customer, status, quotationDate, validUntil, total, createdAt]
+            default: createdAt
+        - $ref: "#/components/parameters/Order"
+      responses:
+        "200":
+          description: Een pagina met offertes.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotationList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /quotations/{quotationId}:
+    get:
+      tags: [Offertes]
+      operationId: getQuotation
+      summary: Een offerte opvragen
+      description: >
+        Een offerte of opdrachtbevestiging met zijn regels.
+
+
+        Recht: `quotations:read`.
+      parameters:
+        - $ref: "#/components/parameters/QuotationId"
+      responses:
+        "200":
+          description: De offerte.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quotation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /quotations/{quotationId}/pdf:
+    get:
+      tags: [Offertes]
+      operationId: getQuotationPdf
+      summary: Offerte als PDF
+      description: >
+        De offerte als PDF, zoals de download op het scherm.
+
+
+        Recht: `quotations:read`.
+      parameters:
+        - $ref: "#/components/parameters/QuotationId"
+      responses:
+        "200":
+          description: Het document als PDF.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /quotations/{quotationId}/send:
+    post:
+      tags: [Offertes]
+      operationId: sendQuotation
+      summary: Offerte versturen
+      description: >
+        Stuurt een concept per mail naar de klant, zoals **Versturen** op het
+        scherm: een offerte met de link om te accepteren, een
+        opdrachtbevestiging als de opdracht. Kan bij een concept. Een verlopen
+        concept krijgt de datum van vandaag en is weer geldig.
+
+
+        Recht: `quotations:write`.
+      parameters:
+        - $ref: "#/components/parameters/QuotationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: De offerte zoals hij daarna is.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quotation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ActionNotAllowed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /quotations/{quotationId}/accept:
+    post:
+      tags: [Offertes]
+      operationId: acceptQuotation
+      summary: Akkoord van de klant vastleggen
+      description: >
+        Legt vast dat de klant akkoord gaf, bijvoorbeeld telefonisch of op
+        papier, zoals **Accepteren** op het scherm. Kan bij een verstuurde
+        offerte, ook als hij verlopen is, of een opdrachtbevestiging die om
+        akkoord vraagt, zolang er nog geen antwoord is. Het volgt verder dezelfde stappen als op het
+        scherm, zoals de opdrachtbevestiging die daarna komt als dat zo is
+        ingesteld.
+
+
+        Recht: `quotations:write`.
+      parameters:
+        - $ref: "#/components/parameters/QuotationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnswerQuotationRequest"
+      responses:
+        "200":
+          description: De offerte zoals hij daarna is.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quotation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ActionNotAllowed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /quotations/{quotationId}/reject:
+    post:
+      tags: [Offertes]
+      operationId: rejectQuotation
+      summary: Afwijzing van de klant vastleggen
+      description: >
+        Legt vast dat de klant de offerte afwees, zoals **Afwijzen** op het
+        scherm. Kan bij een verstuurde offerte, of een opdrachtbevestiging die
+        om akkoord vraagt, zolang er nog geen antwoord is.
+
+
+        Recht: `quotations:write`.
+      parameters:
+        - $ref: "#/components/parameters/QuotationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnswerQuotationRequest"
+      responses:
+        "200":
+          description: De offerte zoals hij daarna is.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quotation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ActionNotAllowed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /quotations/{quotationId}/convert-to-order-confirmation:
+    post:
+      tags: [Offertes]
+      operationId: convertQuotationToOrderConfirmation
+      summary: Opdrachtbevestiging maken
+      description: >
+        Maakt de opdrachtbevestiging van een geaccepteerde offerte, als
+        concept. Antwoordt de nieuwe opdrachtbevestiging.
+
+
+        Recht: `quotations:write`.
+      parameters:
+        - $ref: "#/components/parameters/QuotationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201":
+          description: De nieuwe opdrachtbevestiging.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quotation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ActionNotAllowed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /quotations/{quotationId}/convert-to-invoice:
+    post:
+      tags: [Offertes]
+      operationId: convertQuotationToInvoice
+      summary: Factuur maken van een offerte
+      description: >
+        Maakt de factuur van een verstuurde of geaccepteerde offerte of
+        opdrachtbevestiging, zoals **Omzetten naar factuur** op het scherm.
+        Antwoordt de nieuwe factuur.
+
+
+        Recht: `quotations:write` en `invoices:write`.
+      parameters:
+        - $ref: "#/components/parameters/QuotationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201":
+          description: De nieuwe factuur.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ActionNotAllowed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /invoices:
+    get:
+      tags: [Facturen]
+      operationId: listInvoices
+      summary: Facturen opvragen
+      description: >
+        De facturen en creditnota's die de houder van de sleutel mag zien,
+        zoals de factuurlijst ze toont: een adviseur zonder het recht om alle
+        facturen te zien, krijgt zijn eigen facturen. Gearchiveerde staan er
+        niet in. Een open of verstuurde factuur waarvan de vervaldatum voorbij
+        is, heeft de status `overdue`, ook in het filter en ook als hij nog niet
+        verstuurd was.
+
+
+        Recht: `invoices:read`.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: search
+          in: query
+          required: false
+          description: Een deel van het nummer, de naam of het e-mailadres van de klant, of het bedrag.
+          schema:
+            type: string
+            maxLength: 200
+        - name: status
+          in: query
+          required: false
+          description: De status zoals het scherm hem toont.
+          schema:
+            type: string
+            enum: [draft, open, sent, overdue, paid, processed, credited, cancelled]
+        - name: type
+          in: query
+          required: false
+          description: Het soort document.
+          schema:
+            type: string
+            enum: [invoice, credit_note]
+        - name: customerId
+          in: query
+          required: false
+          description: De documenten van één relatie.
+          schema:
+            type: string
+            minLength: 1
+        - name: projectId
+          in: query
+          required: false
+          description: De documenten van één project.
+          schema:
+            type: string
+            minLength: 1
+        - name: dateFrom
+          in: query
+          required: false
+          description: Vanaf deze factuurdatum, `YYYY-MM-DD`.
+          schema:
+            type: string
+            format: date
+        - name: dateTo
+          in: query
+          required: false
+          description: Tot en met deze factuurdatum, `YYYY-MM-DD`.
+          schema:
+            type: string
+            format: date
+        - name: outstanding
+          in: query
+          required: false
+          description: Alleen facturen waar nog iets op betaald moet worden, na de creditnota's die verstuurd zijn.
+          schema:
+            type: boolean
+        - name: updatedSince
+          in: query
+          required: false
+          description: Alleen documenten die op of na dit moment zijn gewijzigd (ISO 8601 met tijdzone).
+          schema:
+            type: string
+            format: date-time
+        - name: sort
+          in: query
+          required: false
+          description: Waarop gesorteerd wordt.
+          schema:
+            type: string
+            enum: [number, customer, status, invoiceDate, dueDate, total, createdAt]
+            default: createdAt
+        - $ref: "#/components/parameters/Order"
+      responses:
+        "200":
+          description: Een pagina met facturen.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /invoices/{invoiceId}:
+    get:
+      tags: [Facturen]
+      operationId: getInvoice
+      summary: Een factuur opvragen
+      description: >
+        Een factuur of creditnota met zijn regels en wat er nog openstaat.
+
+
+        Recht: `invoices:read`.
+      parameters:
+        - $ref: "#/components/parameters/InvoiceId"
+      responses:
+        "200":
+          description: De factuur.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /invoices/{invoiceId}/pdf:
+    get:
+      tags: [Facturen]
+      operationId: getInvoicePdf
+      summary: Factuur als PDF
+      description: >
+        De factuur of creditnota als PDF, zoals de download op het scherm.
+
+
+        Recht: `invoices:read`.
+      parameters:
+        - $ref: "#/components/parameters/InvoiceId"
+      responses:
+        "200":
+          description: Het document als PDF.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /invoices/{invoiceId}/send:
+    post:
+      tags: [Facturen]
+      operationId: sendInvoice
+      summary: Factuur versturen
+      description: >
+        Stuurt een factuur (concept, of open met de vervaldatum nog niet
+        voorbij) of een concept-creditnota per mail naar de klant, zoals
+        **Versturen** op het scherm. Een tweede keer versturen geeft `422`:
+        herinner de klant dan met `POST /invoices/{invoiceId}/reminder`. Een
+        open factuur waarvan de vervaldatum voorbij is, is `overdue` en wordt
+        niet meer verstuurd.
+
+
+        Recht: `invoices:write`.
+      parameters:
+        - $ref: "#/components/parameters/InvoiceId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: De factuur zoals hij daarna is.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ActionNotAllowed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /invoices/{invoiceId}/reminder:
+    post:
+      tags: [Facturen]
+      operationId: sendInvoiceReminder
+      summary: Herinnering sturen
+      description: >
+        Stuurt de klant een betaalherinnering voor een verstuurde of
+        vervallen factuur, voor wat nog openstaat.
+
+
+        Recht: `invoices:write`.
+      parameters:
+        - $ref: "#/components/parameters/InvoiceId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: De factuur zoals hij daarna is.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ActionNotAllowed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /invoices/{invoiceId}/mark-paid:
+    post:
+      tags: [Facturen]
+      operationId: markInvoicePaid
+      summary: Op betaald zetten
+      description: >
+        Zet een open, verstuurde of vervallen factuur waar nog iets op
+        openstaat op betaald, zoals **Markeer als betaald** op het scherm. Staat
+        de boekhouding in EPAdossier aan, dan wordt de betaling geboekt zoals
+        vanaf het scherm.
+
+
+        Recht: `invoices:write`.
+      parameters:
+        - $ref: "#/components/parameters/InvoiceId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkPaidRequest"
+      responses:
+        "200":
+          description: De factuur zoals hij daarna is.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ActionNotAllowed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /invoices/{invoiceId}/credit-note:
+    post:
+      tags: [Facturen]
+      operationId: createCreditNote
+      summary: Creditnota maken
+      description: >
+        Maakt een creditnota als concept: voor de hele factuur, voor gekozen
+        regels of voor één bedrag. Kan bij een open, verstuurde, vervallen of
+        betaalde factuur waarop nog iets te crediteren is.
+        Verstuur hem met `POST /invoices/{invoiceId}/send`. Antwoordt de nieuwe
+        creditnota.
+
+
+        Recht: `invoices:write`.
+      parameters:
+        - $ref: "#/components/parameters/InvoiceId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditNoteRequest"
+      responses:
+        "201":
+          description: De nieuwe creditnota.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ActionNotAllowed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /projects/{projectId}/invoice:
+    post:
+      tags: [Facturen]
+      operationId: invoiceProject
+      summary: Project factureren
+      description: >
+        Factureert opgeleverde adressen van een project nu, zoals **Factureer
+        opgeleverde adressen** op het project: één factuur per opdrachtdocument
+        en betaler, met de regels en prijzen van de opdracht. Of de factuur
+        meteen naar de klant gaat, volgt uit de afspraken met de klant.
+
+
+        Recht: `invoices:write` en `projects:read`.
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceProjectRequest"
+      responses:
+        "201":
+          description: De nieuwe facturen.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedInvoices"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ActionNotAllowed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 webhooks:
   project.created:
     post:
@@ -2948,6 +3788,52 @@ webhooks:
       responses:
         "200":
           $ref: "#/components/responses/WebhookReceived"
+  quotation.accepted:
+    post:
+      tags: [Offertes]
+      operationId: webhookQuotationAccepted
+      summary: Offerte geaccepteerd
+      description: >
+        Een offerte of opdrachtbevestiging is geaccepteerd: door de klant online (`via: online`), of vastgelegd door het kantoor (`via: office`).
+
+
+        Recht van de sleutel van de webhook: `quotations:read`.
+      parameters:
+        - $ref: "#/components/parameters/WebhookSignature"
+        - $ref: "#/components/parameters/WebhookEvent"
+        - $ref: "#/components/parameters/WebhookDelivery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuotationEvent"
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookReceived"
+  quotation.rejected:
+    post:
+      tags: [Offertes]
+      operationId: webhookQuotationRejected
+      summary: Offerte afgewezen
+      description: >
+        Een offerte is afgewezen door de klant online (`via: online`), of een offerte of opdrachtbevestiging is als afgewezen vastgelegd door het kantoor (`via: office`).
+
+
+        Recht van de sleutel van de webhook: `quotations:read`.
+      parameters:
+        - $ref: "#/components/parameters/WebhookSignature"
+        - $ref: "#/components/parameters/WebhookEvent"
+        - $ref: "#/components/parameters/WebhookDelivery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuotationEvent"
+      responses:
+        "200":
+          $ref: "#/components/responses/WebhookReceived"
   webhook.test:
     post:
       tags: [Sleutel]
@@ -3055,6 +3941,20 @@ components:
       in: path
       required: true
       description: De `id` van het bezoek.
+      schema:
+        type: string
+    QuotationId:
+      name: quotationId
+      in: path
+      required: true
+      description: De `id` van de offerte of opdrachtbevestiging.
+      schema:
+        type: string
+    InvoiceId:
+      name: invoiceId
+      in: path
+      required: true
+      description: De `id` van de factuur of creditnota.
       schema:
         type: string
     IdempotencyKey:
@@ -3203,6 +4103,15 @@ components:
       description: >
         Het botst met de huidige gegevens (`CONFLICT`), of een verzoek met
         deze `Idempotency-Key` loopt nog (`IDEMPOTENCY_IN_PROGRESS`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ActionNotAllowed:
+      description: >
+        Het scherm biedt dit niet aan voor het document in zijn status
+        (`ACTION_NOT_ALLOWED`), of het kan niet in de huidige stand
+        (`BUSINESS_RULE`).
       content:
         application/json:
           schema:
@@ -5325,6 +6234,389 @@ components:
           enum: [confirmed, on_the_way, busy, visited, not_home, null]
           description: "`null` haalt de voortgang weg."
 
+    Money:
+      type: [number, "null"]
+      description: >
+        Een bedrag in euro's met twee decimalen. Bij een creditnota negatief.
+      examples: [423.5]
+    DocumentCustomer:
+      type: object
+      properties:
+        id:
+          type: [string, "null"]
+          description: De relatie.
+        name:
+          type: string
+        email:
+          type: [string, "null"]
+        phone:
+          type: [string, "null"]
+        type:
+          type: string
+          enum: [person, company]
+    DocumentAddress:
+      type: [object, "null"]
+      properties:
+        street:
+          type: string
+        houseNumber:
+          type: string
+        addition:
+          type: [string, "null"]
+        postalCode:
+          type: string
+        city:
+          type: string
+        country:
+          type: [string, "null"]
+          description: ISO-landcode; null voor Nederland.
+    DocumentLine:
+      type: object
+      properties:
+        id:
+          type: string
+        description:
+          type: string
+        productId:
+          type: [string, "null"]
+        articleNumber:
+          type: [string, "null"]
+        rateName:
+          type: [string, "null"]
+        dossierAddressId:
+          type: [string, "null"]
+          description: Het adres van het project waar de regel over gaat.
+        address:
+          type: [string, "null"]
+        quantity:
+          type: number
+        unitPrice:
+          $ref: "#/components/schemas/Money"
+        vatRate:
+          type: number
+          description: Het btw-percentage, zoals 21.
+        vatIncluded:
+          type: boolean
+          description: Of `unitPrice` inclusief btw is.
+        total:
+          $ref: "#/components/schemas/Money"
+    QuotationSummary:
+      type: object
+      properties:
+        id:
+          type: string
+        number:
+          type: string
+        type:
+          type: string
+          enum: [quotation, order_confirmation]
+        status:
+          type: string
+          enum: [draft, sent, accepted, rejected, expired, cancelled]
+        quotationDate:
+          type: string
+          format: date
+        validUntil:
+          type: string
+          format: date
+          description: De laatste dag waarop de klant kan accepteren.
+        sentAt:
+          type: [string, "null"]
+          format: date-time
+        sentTo:
+          type: [string, "null"]
+        language:
+          type: string
+          enum: [nl, en]
+        customer:
+          $ref: "#/components/schemas/DocumentCustomer"
+        address:
+          $ref: "#/components/schemas/DocumentAddress"
+        projectId:
+          type: [string, "null"]
+        dossierId:
+          type: [string, "null"]
+        sourceQuotationId:
+          type: [string, "null"]
+          description: Bij een opdrachtbevestiging de offerte waar hij van gemaakt is.
+        replacesId:
+          type: [string, "null"]
+          description: Het eerdere document dat dit document vervangt.
+        acceptance:
+          type: object
+          properties:
+            required:
+              type: boolean
+              description: Een opdrachtbevestiging die om akkoord van de klant vraagt.
+            acceptedAt:
+              type: [string, "null"]
+              format: date-time
+            acceptedVia:
+              type: [string, "null"]
+              enum: [online, office, null]
+              description: "`online`: de klant. `office`: iemand van het kantoor, voor de klant."
+            acceptedByName:
+              type: [string, "null"]
+            signed:
+              type: boolean
+              description: De klant tekende ook een handtekening.
+            customerNotes:
+              type: [string, "null"]
+              description: Wat de klant schreef of zei bij zijn antwoord.
+        invoiceId:
+          type: [string, "null"]
+          description: De factuur die ervan gemaakt is.
+        orderConfirmationId:
+          type: [string, "null"]
+          description: De opdrachtbevestiging die van een offerte gemaakt is.
+        subtotal:
+          $ref: "#/components/schemas/Money"
+          description: >
+            Het bedrag zonder btw vóór een korting op het hele document. Met
+            zo'n korting is `subtotal` plus `vatAmount` meer dan `total`.
+        vatAmount:
+          $ref: "#/components/schemas/Money"
+        total:
+          $ref: "#/components/schemas/Money"
+        discountPercentage:
+          type: [number, "null"]
+        notes:
+          type: [string, "null"]
+        internalNotes:
+          type: [string, "null"]
+        terms:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Quotation:
+      allOf:
+        - $ref: "#/components/schemas/QuotationSummary"
+        - type: object
+          properties:
+            lines:
+              type: array
+              items:
+                $ref: "#/components/schemas/DocumentLine"
+    QuotationList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuotationSummary"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    InvoiceSummary:
+      type: object
+      properties:
+        id:
+          type: string
+        number:
+          type: string
+        type:
+          type: string
+          enum: [invoice, credit_note]
+        status:
+          type: string
+          enum: [draft, open, sent, overdue, paid, processed, credited, cancelled]
+        invoiceDate:
+          type: string
+          format: date
+        dueDate:
+          type: string
+          format: date
+        sentAt:
+          type: [string, "null"]
+          format: date-time
+        sentTo:
+          type: [string, "null"]
+        paidAt:
+          type: [string, "null"]
+          format: date-time
+        language:
+          type: string
+          enum: [nl, en]
+        customer:
+          $ref: "#/components/schemas/DocumentCustomer"
+        payerId:
+          type: [string, "null"]
+          description: >
+            Gevuld als de factuur naar een afwijkende betaler van de klant
+            ging. `customer` heeft dan de naam, het e-mailadres en het
+            telefoonnummer van die betaler en `customer.id` blijft de relatie;
+            `address` is het adres van de betaler.
+        address:
+          $ref: "#/components/schemas/DocumentAddress"
+        projectId:
+          type: [string, "null"]
+        dossierId:
+          type: [string, "null"]
+        quotationId:
+          type: [string, "null"]
+        orderConfirmationId:
+          type: [string, "null"]
+        creditedInvoiceId:
+          type: [string, "null"]
+          description: Bij een creditnota de factuur die hij corrigeert.
+        reason:
+          type: [string, "null"]
+          description: Bij een creditnota waarom hij gemaakt is.
+        creditNotes:
+          type: array
+          description: De creditnota's van een factuur.
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              number:
+                type: string
+              status:
+                type: string
+              total:
+                $ref: "#/components/schemas/Money"
+        subtotal:
+          $ref: "#/components/schemas/Money"
+          description: >
+            Het bedrag zonder btw vóór een korting op het hele document. Met
+            zo'n korting is `subtotal` plus `vatAmount` meer dan `total`.
+        vatAmount:
+          $ref: "#/components/schemas/Money"
+        total:
+          $ref: "#/components/schemas/Money"
+        amountDue:
+          type: number
+          description: >
+            Wat nog betaald moet worden, na de verstuurde creditnota's in
+            `creditNotes` en, met de boekhouding in EPAdossier, na de
+            betalingen die daar aan de factuur gekoppeld zijn, zoals een
+            herinnering vraagt. 0 voor een concept, een betaalde of
+            geannuleerde factuur en een creditnota.
+        reminders:
+          type: object
+          properties:
+            count:
+              type: integer
+            lastSentAt:
+              type: [string, "null"]
+              format: date-time
+            paused:
+              type: boolean
+        notes:
+          type: [string, "null"]
+        internalNotes:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Invoice:
+      allOf:
+        - $ref: "#/components/schemas/InvoiceSummary"
+        - type: object
+          properties:
+            lines:
+              type: array
+              items:
+                $ref: "#/components/schemas/DocumentLine"
+    InvoiceList:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceSummary"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    CreatedInvoices:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Invoice"
+    AnswerQuotationRequest:
+      type: object
+      properties:
+        remark:
+          type: string
+          maxLength: 1000
+          description: Wat de klant zei; het komt bij de offerte te staan.
+    MarkPaidRequest:
+      type: object
+      properties:
+        paidOn:
+          type: string
+          format: date
+          description: >
+            De dag van betaling, `YYYY-MM-DD`, een dag die bestaat. Weggelaten
+            is vandaag.
+    CreditNoteRequest:
+      type: object
+      description: >
+        Zonder `lines` en `amount` wordt de hele factuur gecrediteerd. Is er
+        al een deel gecrediteerd, kies dan regels of één bedrag; nooit meer
+        dan wat nog te crediteren is (`422 BUSINESS_RULE`). `lines` en
+        `amount` samen kan niet.
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
+          description: Waarom, zoals de creditnota het toont.
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 500
+          description: De regels van de factuur om te crediteren.
+          items:
+            type: object
+            required: [id]
+            properties:
+              id:
+                type: string
+                description: "`lines[].id` van de factuur."
+              quantity:
+                type: number
+                exclusiveMinimum: 0
+                description: Hoeveel van de regel. Weggelaten is de hele regel.
+        amount:
+          type: object
+          description: Eén bedrag, zoals een korting achteraf.
+          required: [description, net, vatRate]
+          properties:
+            description:
+              type: string
+              minLength: 1
+              maxLength: 500
+            net:
+              type: number
+              exclusiveMinimum: 0
+              description: Exclusief btw.
+            vatRate:
+              type: number
+              minimum: 0
+              maximum: 100
+    InvoiceProjectRequest:
+      type: object
+      required: [addressIds]
+      properties:
+        addressIds:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          description: De adressen om te factureren, `addresses[].id` van het project.
+          items:
+            type: string
+
     WebhookEventBase:
       type: object
       required: [id, type, createdAt, organizationId, data]
@@ -5415,6 +6707,28 @@ components:
                   type: array
                   items:
                     type: string
+    QuotationEvent:
+      allOf:
+        - $ref: "#/components/schemas/WebhookEventBase"
+        - type: object
+          properties:
+            type:
+              type: string
+              enum: [quotation.accepted, quotation.rejected]
+            data:
+              type: object
+              required: [quotationId, type, projectId, via]
+              properties:
+                quotationId:
+                  type: string
+                type:
+                  type: string
+                  enum: [quotation, order_confirmation]
+                projectId:
+                  type: [string, "null"]
+                via:
+                  type: string
+                  enum: [online, office]
     WebhookTestEvent:
       allOf:
         - $ref: "#/components/schemas/WebhookEventBase"
