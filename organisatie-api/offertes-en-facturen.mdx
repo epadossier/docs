@@ -70,9 +70,9 @@ Gearchiveerde documenten staan er niet in. De status is wat het scherm toont, oo
 
 | Veld | Wat |
 | --- | --- |
-| `amountDue` | Wat nog betaald moet worden, na de creditnota's die verstuurd zijn en, met de boekhouding in EPAdossier, na de betalingen die daar aan de factuur gekoppeld zijn, zoals een herinnering vraagt. `0` voor een concept, een betaalde factuur en een creditnota |
+| `amountDue` | Wat nog betaald moet worden, na de creditnota's die verstuurd zijn (ook gearchiveerde) en, met de boekhouding in EPAdossier, na de betalingen die daar aan de factuur gekoppeld zijn. Hetzelfde bedrag als de betaallink en een herinnering vragen. `0` voor een concept, een betaalde factuur en een creditnota |
 | `payerId` | Gevuld als de factuur naar een afwijkende betaler van de klant ging. `customer` heeft dan de naam, het e-mailadres en het telefoonnummer van die betaler, `customer.id` blijft de relatie, en `address` is het adres van de betaler |
-| `creditNotes` | De creditnota's van een factuur, zonder gearchiveerde. `amountDue` en de acties rekenen met deze |
+| `creditNotes` | De creditnota's van een factuur, zoals het scherm ze toont: zonder gearchiveerde. Een gearchiveerde creditnota crediteert wel nog: `amountDue` en de acties rekenen hem mee |
 | `creditedInvoiceId` | Bij een creditnota: de factuur die hij corrigeert |
 | `acceptance` | Bij een offerte: of hij om akkoord vraagt en wanneer en hoe hij geaccepteerd is. `acceptedVia` is `online` (de klant), `office` (iemand van het kantoor) of `null` zolang er geen akkoord is |
 | `replacesId` | Het eerdere document dat dit document vervangt |
