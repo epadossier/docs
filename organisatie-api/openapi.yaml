@@ -6468,7 +6468,9 @@ components:
           description: Bij een creditnota waarom hij gemaakt is.
         creditNotes:
           type: array
-          description: De creditnota's van een factuur.
+          description: >
+            De creditnota's van een factuur, zoals het scherm ze toont: zonder
+            gearchiveerde. Een gearchiveerde creditnota crediteert wel nog.
           items:
             type: object
             properties:
@@ -6492,10 +6494,11 @@ components:
         amountDue:
           type: number
           description: >
-            Wat nog betaald moet worden, na de verstuurde creditnota's in
-            `creditNotes` en, met de boekhouding in EPAdossier, na de
-            betalingen die daar aan de factuur gekoppeld zijn, zoals een
-            herinnering vraagt. 0 voor een concept, een betaalde of
+            Wat nog betaald moet worden, na de verstuurde creditnota's (ook
+            gearchiveerde, die niet in `creditNotes` staan) en, met de
+            boekhouding in EPAdossier, na de betalingen die daar aan de
+            factuur gekoppeld zijn. Hetzelfde bedrag als de betaallink en een
+            herinnering vragen. 0 voor een concept, een betaalde of
             geannuleerde factuur en een creditnota.
         reminders:
           type: object
