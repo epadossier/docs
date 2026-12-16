@@ -71,6 +71,7 @@ Gearchiveerde documenten staan er niet in. De status is wat het scherm toont, oo
 | Veld | Wat |
 | --- | --- |
 | `amountDue` | Wat nog betaald moet worden, na de creditnota's die verstuurd zijn (ook gearchiveerde) en, met de boekhouding in EPAdossier, na de betalingen die daar aan de factuur gekoppeld zijn. Hetzelfde bedrag als de betaallink en een herinnering vragen. `0` voor een concept, een betaalde factuur en een creditnota |
+| `number` | Het factuur- of creditnotanummer. `null` voor een concept: een factuur of creditnota krijgt zijn nummer pas als hij definitief wordt, bijvoorbeeld met `send`. Dan krijgt hij ook de datum van die dag, en de vervaldatum schuift mee met dezelfde termijn |
 | `payerId` | Gevuld als de factuur naar een afwijkende betaler van de klant ging. `customer` heeft dan de naam, het e-mailadres en het telefoonnummer van die betaler, `customer.id` blijft de relatie, en `address` is het adres van de betaler |
 | `creditNotes` | De creditnota's van een factuur, zoals het scherm ze toont: zonder gearchiveerde. Een gearchiveerde creditnota crediteert wel nog: `amountDue` en de acties rekenen hem mee |
 | `creditedInvoiceId` | Bij een creditnota: de factuur die hij corrigeert |
