@@ -6417,7 +6417,12 @@ components:
         id:
           type: string
         number:
-          type: string
+          type: [string, "null"]
+          description: >
+            Null voor een concept: een factuur of creditnota krijgt zijn
+            nummer pas als hij definitief wordt (verstuurd, als verstuurd
+            gemarkeerd, definitief gemaakt of betaald). Dan krijgt hij ook
+            de datum van die dag en schuift de vervaldatum mee.
         type:
           type: string
           enum: [invoice, credit_note]
@@ -6477,7 +6482,8 @@ components:
               id:
                 type: string
               number:
-                type: string
+                type: [string, "null"]
+                description: Null zolang de creditnota een concept is.
               status:
                 type: string
               total:
