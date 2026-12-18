@@ -601,7 +601,7 @@ paths:
         - name: search
           in: query
           required: false
-          description: Zoekt op projectnummer, naam van de klant en adres. Elk woord moet ergens voorkomen, zoals in de app, dus `Kerkstraat Zwolle` vindt de projecten met een adres daar.
+          description: Zoekt op projectnummer, naam van de klant, adres en registratienummer (energielabel of MWA) van een adres. Elk woord moet ergens voorkomen, zoals in de app, dus `Kerkstraat Zwolle` vindt de projecten met een adres daar.
           schema:
             type: string
             maxLength: 200
