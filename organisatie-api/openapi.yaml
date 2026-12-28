@@ -1076,7 +1076,7 @@ paths:
             "Lopend" van de app), of `all`.
           schema:
             type: string
-            enum: [all, open, new, in_progress, dossier_complete, registered, delivered, auditing, cancelled]
+            enum: [all, open, new, in_progress, dossier_complete, registered, delivered, cancelled]
             default: all
         - name: projectId
           in: query
@@ -1145,10 +1145,11 @@ paths:
       summary: Een dossier opvragen
       description: >
         Eén dossier met zijn adressen: per adres de adviseurs, de producten,
-        de stand, het bezoek en het energielabel zodra het geregistreerd is.
+        de stand, het bezoek, het energielabel zodra het geregistreerd is, en
+        de audits van je certificaathouder.
         Leest een certificaathouder het dossier van een aangesloten
-        organisatie, dan zijn `status` en `products` per adres leeg, zoals in
-        de app.
+        organisatie, dan zijn `status`, `products` en `audits` per adres leeg,
+        zoals in de app.
 
 
         Recht: `dossiers:read`.
@@ -5283,11 +5284,12 @@ components:
 
     DossierStatus:
       type: string
-      enum: [new, in_progress, dossier_complete, registered, delivered, auditing, cancelled]
+      enum: [new, in_progress, dossier_complete, registered, delivered, cancelled]
       description: >
         `new` nieuw, `in_progress` in behandeling, `dossier_complete` dossier
         compleet, `registered` geregistreerd, `delivered` opgeleverd zonder
-        energielabel, `auditing` in audit, `cancelled` ingetrokken.
+        energielabel, `cancelled` ingetrokken. Een audit verandert de status
+        niet: die staat in `inAudit` en `audits`.
     DossierPriority:
       type: string
       enum: [low, normal, high, urgent]
@@ -5335,6 +5337,7 @@ components:
         - customerId
         - assignedTo
         - dueDate
+        - inAudit
         - addressCount
         - addresses
         - createdAt
@@ -5362,6 +5365,12 @@ components:
         dueDate:
           type: [string, "null"]
           format: date
+        inAudit:
+          type: boolean
+          description: >
+            Er loopt een audit op het dossier, de badge **In audit** in de app.
+            De status en de uitkomst staan bij het dossier zelf, per adres in
+            `audits`.
         addressCount:
           type: integer
         addresses:
@@ -5395,6 +5404,7 @@ components:
             - registrationAdvisor
             - products
             - energyLabel
+            - audits
             - visit
           properties:
             status:
@@ -5449,6 +5459,16 @@ components:
                       type: [string, "null"]
                       format: date-time
                 - type: "null"
+            audits:
+              description: >
+                De audits van je certificaathouder op dit adres, oudste eerst,
+                ook de definitieve. Een geannuleerde audit staat er niet in.
+                `null` als de sleutel geen audits mag zien.
+              oneOf:
+                - type: array
+                  items:
+                    $ref: "#/components/schemas/DossierAudit"
+                - type: "null"
             visit:
               description: Het bezoek, zodra het een datum heeft.
               oneOf:
@@ -5463,6 +5483,62 @@ components:
                     durationMinutes:
                       type: [integer, "null"]
                 - type: "null"
+    DossierAudit:
+      type: object
+      description: >
+        Een audit van je certificaathouder, zoals de adviseur hem in de app
+        ziet.
+      required:
+        - id
+        - type
+        - registrationNumber
+        - status
+        - outcome
+        - resolution
+        - startedAt
+        - responseDueAt
+        - completedAt
+      properties:
+        id:
+          type: string
+        type:
+          type: [string, "null"]
+          enum: [desk, field, null]
+          description: "`desk` dossieraudit, `field` projectaudit op het adres."
+        registrationNumber:
+          type: [string, "null"]
+          description: Het registratienummer dat de auditor controleert.
+        status:
+          type: string
+          enum: [not_started, in_progress, waiting_on_advisor, preliminary, completed]
+          description: >
+            `not_started` niet gestart, `in_progress` in uitvoering,
+            `waiting_on_advisor` wacht op adviseur, `preliminary` voorlopige
+            conclusie, `completed` definitief.
+        outcome:
+          type: [string, "null"]
+          enum: [clean, nkt, kt, null]
+          description: >
+            `clean` schoon, `nkt` een niet-kritieke tekortkoming, `kt` een
+            kritieke tekortkoming. `null` tot de voorlopige conclusie. Kan nog
+            veranderen tot de audit `completed` is.
+        resolution:
+          type: [string, "null"]
+          enum: [resolved, unresolved, null]
+          description: >
+            Hoe een `nkt` of `kt` is afgehandeld: `resolved` opgelost,
+            `unresolved` niet opgelost binnen de termijn. `null` tot de audit
+            definitief is, en als er niets op te lossen was.
+        startedAt:
+          type: [string, "null"]
+          format: date-time
+        responseDueAt:
+          type: [string, "null"]
+          format: date-time
+          description: Uiterste moment om op de voorlopige conclusie te reageren.
+        completedAt:
+          type: [string, "null"]
+          format: date-time
     Dossier:
       type: object
       required:
@@ -6883,6 +6959,7 @@ components:
                 isCustom: false
                 quantity: 1
             energyLabel: null
+            audits: []
             visit:
               date: "2026-12-03"
               startTime: "09:30"
