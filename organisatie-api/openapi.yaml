@@ -5480,6 +5480,10 @@ components:
                       format: date
                     startTime:
                       type: [string, "null"]
+                      description: >
+                        De begintijd (`HH:mm`) op de Nederlandse klok. Bij een
+                        bezoek dat in Bessy is gepland de geplande minuut, zoals
+                        bij het bezoek zelf.
                     durationMinutes:
                       type: [integer, "null"]
                 - type: "null"
@@ -5987,7 +5991,10 @@ components:
           description: De dag op de Nederlandse klok.
         startTime:
           type: [string, "null"]
-          description: De begintijd (`HH:mm`) op de Nederlandse klok.
+          description: >
+            De begintijd (`HH:mm`) op de Nederlandse klok: wanneer de adviseur
+            er is. Bij een bezoek dat in Bessy is gepland, is dat de geplande
+            minuut, niet het begin van het tijdvak dat de klant kreeg.
           examples: ["09:30"]
         endTime:
           type: [string, "null"]

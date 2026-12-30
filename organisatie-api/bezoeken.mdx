@@ -14,6 +14,8 @@ curl "https://epadossier.nl/api/org/v1/visits?from=2026-12-01&to=2026-12-31&advi
 
 Zonder `from` en `to` krijg je de komende 30 dagen. Een periode is hoogstens 366 dagen. Een adviseurssleutel ziet alleen zijn eigen bezoeken, zoals in zijn agenda.
 
+`startTime` is wanneer de adviseur er is. Is het bezoek in Bessy gepland, dan is dat de geplande minuut, bijvoorbeeld `10:45`, en niet het begin van het tijdvak dat de klant kreeg, bijvoorbeeld `08:45`.
+
 ## Plannen
 
 ```bash
