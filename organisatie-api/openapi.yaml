@@ -1393,8 +1393,15 @@ paths:
         adressen, of die in `addressIds`. Zoals de adviseurkeuze op het
         dossierscherm: een adviseur moet een lid zijn dat het werk mag doen,
         en een geregistreerd, opgeleverd of ingetrokken dossier houdt zijn
-        adviseurs. Een veld dat je weglaat, blijft zoals het is; `null` haalt
-        de adviseur weg. Geef minstens een van de twee.
+        adviseurs. Mist een geregistreerd of opgeleverd dossier nog een
+        adviseur, dan kun je die wel invullen. Een veld dat je weglaat, blijft
+        zoals het is; `null` haalt de adviseur weg. Geef minstens een van de
+        twee.
+
+
+        De opname-adviseur weghalen kan niet zolang er een bezoek met een
+        adviseur gepland staat (`422`). Haal dan eerst het bezoek uit de
+        planning.
 
 
         Recht: `dossiers:write`.
