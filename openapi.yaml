@@ -38,6 +38,12 @@ paths:
         `relationId` weg. Een samenwerkingspartner die voor een ander bestelt,
         stuurt `customer` (een nieuwe relatie) of `relationId` (een relatie
         uit een eerder antwoord).
+
+
+        Heeft het kantoor afgesproken dat de opdrachtbevestiging uitgaat zodra
+        het bezoek gepland is, dan krijgt de klant hem met een `visit` kort na
+        de aanvraag per mail. Hij staat dan niet in dit antwoord, maar daarna
+        wel in `GET /quotations`.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -382,6 +388,11 @@ paths:
         ander moment voor een gepland bezoek. Kan alleen als `canBook` waar
         is. Het moment wordt opnieuw gecontroleerd: is het intussen vergeven,
         dan krijg je `409` met `SLOT_TAKEN`.
+
+
+        Heeft het kantoor afgesproken dat de opdrachtbevestiging uitgaat zodra
+        het bezoek gepland is, dan krijgt de klant hem na het eerste moment dat
+        je kiest. Bij verzetten komt er geen tweede.
       parameters:
         - $ref: "#/components/parameters/AddressId"
       requestBody:
@@ -1190,7 +1201,7 @@ components:
           description: Hetzelfde als `relationId`.
         quotationId:
           type: string
-          description: Alleen als de afspraken direct een offerte of opdrachtbevestiging maken.
+          description: Alleen als de afspraken direct een offerte of opdrachtbevestiging maken. Niet bij een opdrachtbevestiging die uitgaat zodra het bezoek gepland is.
         quotationNumber:
           type: string
         sent:

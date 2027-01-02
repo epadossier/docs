@@ -65,6 +65,8 @@ curl -X POST "https://epadossier.nl/api/v1/addresses/550e8400-e29b-41d4-a716-446
 
 Het moment wordt bij het boeken opnieuw gecontroleerd. Heeft iemand het intussen genomen, dan krijg je `409` met `SLOT_TAKEN`: vraag het bezoek opnieuw op en kies een ander moment.
 
+Heeft het kantoor afgesproken dat de opdrachtbevestiging uitgaat zodra het bezoek gepland is, dan krijgt de klant hem per mail na het eerste moment dat je kiest. Verzet je het bezoek later, dan komt er geen tweede.
+
 ## Afzeggen
 
 Kan tot en met de dag voor het bezoek (`canCancel`). Stuur het moment mee dat je zag, en eventueel een reden.

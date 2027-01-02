@@ -98,6 +98,12 @@ Is de dag en tijd van het bezoek al afgesproken, stuur die dan mee. Het bezoek w
 
 Het antwoord herhaalt het bezoek met `planned: true`, of `planned: false` als de aanvraag niets heeft om te bezoeken.
 
+### Opdrachtbevestiging bij het bezoek
+
+Het kantoor kan hebben afgesproken dat de opdrachtbevestiging uitgaat zodra het bezoek gepland is. Stuur je `visit` mee, dan krijgt de klant hem kort na je aanvraag per mail. Zonder `visit` wacht hij tot er een moment is, zie [Het bezoek plannen](/bezoek-plannen#een-moment-kiezen-of-verzetten).
+
+Hij wordt gemaakt nadat je het antwoord kreeg, dus `quotationId` staat er niet in. Je vindt hem daarna met [`GET /quotations?projectId=...`](/offertes-en-facturen#offertes). Kan hij niet vanzelf uit, bijvoorbeeld bij een prijs op aanvraag, dan stuurt het kantoor hem zelf.
+
 ## De adviseur kiezen
 
 Doe je de planning helemaal zelf, bijvoorbeeld omdat je veel labels tegelijk laat maken? Dan kan het kantoor je laten kiezen welke adviseur er op bezoek gaat. Het kantoor zet dat aan voor je sleutel en geeft je het ID van elke adviseur die je mag kiezen. Stuur dat ID mee als `advisorId`:

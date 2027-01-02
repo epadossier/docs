@@ -34,7 +34,19 @@ curl -X POST https://epadossier.nl/api/org/v1/visits \
 
 - `date` en `time` zijn op de Nederlandse klok.
 - Met `notifyCustomer: true` krijgt de contactpersoon van het adres (anders de klant) een bevestiging met een agenda-uitnodiging, zoals vanuit de planning. `customerNotification` in het antwoord zegt of dat lukte: `sent`, `no_email`, `failed` of `not_requested`.
+- Staat in de afspraken bij **Wat er klaarkomt** de keuze **Opdrachtbevestiging, versturen bij het inplannen**, dan gaat met `notifyCustomer: true` ook de opdrachtbevestiging naar de klant. Zie [Opdrachtbevestiging bij het inplannen](#opdrachtbevestiging-bij-het-inplannen).
 - Met `togetherWith` plan je meer adressen van hetzelfde project in één bezoek.
+
+## Opdrachtbevestiging bij het inplannen
+
+Met de keuze **Opdrachtbevestiging, versturen bij het inplannen** in de afspraken krijgt de klant de opdrachtbevestiging samen met de bevestiging van het bezoek. Via de API werkt dat zo:
+
+- Hij gaat alleen mee met `notifyCustomer: true`, bij het plannen en bij het verplaatsen. Zonder `notifyCustomer` gaat er geen opdrachtbevestiging uit.
+- Een opdracht krijgt er één. Is er al een offerte of een verstuurde opdrachtbevestiging, dan gaat er geen nieuwe uit. Staat er een concept klaar, dan gaat dat.
+- Ligt de dag van het bezoek in het verleden, dan gaat hij niet mee.
+- Kan hij niet vanzelf uit, bijvoorbeeld bij een prijs op aanvraag of een klant zonder e-mailadres, dan staat het bezoek wel gepland en verstuur je hem zelf.
+
+`customerNotification` gaat alleen over de bevestiging van het bezoek. Of de opdrachtbevestiging weg is, zie je met [`GET /quotations?projectId=...`](/organisatie-api/offertes-en-facturen).
 
 ## Vrije momenten
 

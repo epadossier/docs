@@ -686,6 +686,12 @@ paths:
         geen past. Zonder `deadline` geldt de deadline uit de afspraken.
 
 
+        Gaat de opdrachtbevestiging volgens de afspraken uit bij het
+        inplannen, dan begint het plannen meteen: de contactpersoon krijgt de
+        uitnodiging om een moment te kiezen, of het bezoek gaat naar Bessy,
+        als dat zo is afgesproken.
+
+
         Alleen wie voor anderen plant (het recht om alle projecten te zien),
         mag een andere `advisorId` kiezen dan de houder van de sleutel.
 
@@ -2327,6 +2333,12 @@ paths:
         `customerNotification`; het bezoek staat hoe dan ook.
 
 
+        Gaat de opdrachtbevestiging volgens de afspraken uit bij het
+        inplannen, dan gaat hij met `notifyCustomer: true` ook naar de klant,
+        als de opdracht nog geen offerte of verstuurde opdrachtbevestiging
+        heeft.
+
+
         Recht: `visits:write`.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -2507,6 +2519,11 @@ paths:
         wat je niet stuurt, blijft. Een bezoek dat nog gepland moet worden,
         krijgt zo zijn moment. Wie een bevestiging kreeg, krijgt van de app het
         nieuwe moment, zoals bij verplaatsen op het planbord.
+
+
+        Gaat de opdrachtbevestiging volgens de afspraken uit bij het
+        inplannen en heeft de opdracht er nog geen, dan gaat hij met
+        `notifyCustomer: true` alsnog naar de klant.
 
 
         Het bezoek van adressen zonder dossier verplaatst als geheel. Adressen
@@ -6096,6 +6113,8 @@ components:
                 Hoe de bevestiging aan de klant ging: `sent` verstuurd,
                 `no_email` geen e-mailadres bekend, `failed` niet gelukt,
                 `not_requested` niet gevraagd (`notifyCustomer` was false).
+                Gaat alleen over de bevestiging van het bezoek, niet over een
+                opdrachtbevestiging die meeging.
     VisitListItem:
       allOf:
         - $ref: "#/components/schemas/VisitMoment"
@@ -6283,7 +6302,7 @@ components:
         notifyCustomer:
           type: boolean
           default: false
-          description: Stuur de contactpersoon, of anders de klant, de bevestiging met een agenda-uitnodiging.
+          description: Stuur de contactpersoon, of anders de klant, de bevestiging met een agenda-uitnodiging. De klant krijgt dan ook de opdrachtbevestiging, als die volgens de afspraken uitgaat bij het inplannen.
     MoveVisitRequest:
       type: object
       required: [date]
